@@ -9,7 +9,9 @@ import { parseDoc } from '../parse/doc.js';
 import { buildStrikeContext } from '../domain/strike.js';
 import { analyzeDoc } from '../domain/semantic.js';
 import { applyManualAssignments, groupFiles } from '../domain/grouping.js';
-import { AUTH_ERROR_MESSAGE, LAND_PRICE_ERROR_MESSAGE, resolveBuildingYears, resolveLandPrices } from '../api/bldreg.js';
+import { AUTH_ERROR_MESSAGE, resolveBuildingYears } from '../api/bldreg.js';
+import { keyMode } from '../api/key.js';
+import { LAND_PRICE_ERROR_MESSAGE, resolveLandPrices } from '../api/landprice.js';
 import { validateTemplate } from '../excel/mapping.js';
 import { TemplateError, writeWorkbook } from '../excel/writer.js';
 import { buildDiagnostics } from '../ui/diag.js';
@@ -549,45 +551,75 @@ export async function runBatch(files, options = {}) {
 
   let bldregInfo = { enabled: false };
   let buildingYears = null;
-  if (options.bldreg && options.bldreg.enabled) {
-    const resolution = await resolveBuildingYears(docs, options.bldreg);
-    buildingYears = new Map();
-    for (const [file, info] of resolution.results) buildingYears.set(keyOf(file), info);
-    for (const [file, info] of buildingYears) {
-      if (info.warning !== 'W23') continue;
-      const doc = docs.find((candidate) => candidate && keyOf(candidate.file) === file);
-      if (doc && Array.isArray(doc.warnings) && !doc.warnings.includes('W23')) doc.warnings.push('W23');
+  const bldregMode = keyMode(options.bldreg);
+  if (bldregMode !== 'off') {
+    try {
+      const resolution = await resolveBuildingYears(docs, options.bldreg);
+      buildingYears = new Map();
+      for (const [file, info] of resolution.results) buildingYears.set(keyOf(file), info);
+      for (const [file, info] of buildingYears) {
+        if (info.warning !== 'W23') continue;
+        const doc = docs.find((candidate) => candidate && keyOf(candidate.file) === file);
+        if (doc && Array.isArray(doc.warnings) && !doc.warnings.includes('W23')) doc.warnings.push('W23');
+      }
+      const values = [...buildingYears.values()];
+      bldregInfo = {
+        enabled: true,
+        mode: resolution.mode || bldregMode,
+        basis: options.bldreg.source || options.bldreg.buildYearSource || 'useAprDay',
+        requests: resolution.requests,
+        called: resolution.called,
+        matched: values.filter((info) => info.year).length,
+        failed: values.filter((info) => !info.year).length,
+        keyError: resolution.keyError ? { message: resolution.keyError.error || AUTH_ERROR_MESSAGE } : null,
+      };
+    } catch {
+      bldregInfo = {
+        enabled: true,
+        mode: bldregMode,
+        requests: 0,
+        called: 0,
+        matched: 0,
+        failed: 0,
+        keyError: { message: AUTH_ERROR_MESSAGE },
+      };
     }
-    const values = [...buildingYears.values()];
-    bldregInfo = {
-      enabled: true,
-      basis: options.bldreg.source || options.bldreg.buildYearSource || 'useAprDay',
-      requests: resolution.requests,
-      called: resolution.called,
-      matched: values.filter((info) => info.year).length,
-      failed: values.filter((info) => !info.year).length,
-      keyError: resolution.keyError ? { message: resolution.keyError.error || AUTH_ERROR_MESSAGE } : null,
-    };
   }
 
   let landPriceInfo = { enabled: false };
   let landPrices = null;
-  if (options.landPrice && options.landPrice.enabled) {
-    const resolution = await resolveLandPrices(docs, { ...options.landPrice, runDate });
-    landPrices = new Map();
-    for (const [file, info] of resolution.results) landPrices.set(keyOf(file), info);
-    landPriceInfo = {
-      enabled: true,
-      considered: resolution.considered,
-      requests: resolution.requests,
-      called: resolution.called,
-      matched: resolution.matched,
-      failed: resolution.failed,
-      year: resolution.year,
-      keyError: resolution.keyError
-        ? { message: resolution.keyError.error || LAND_PRICE_ERROR_MESSAGE }
-        : null,
-    };
+  const landMode = keyMode(options.landPrice);
+  if (landMode !== 'off') {
+    try {
+      const resolution = await resolveLandPrices(docs, { ...options.landPrice, runDate });
+      landPrices = new Map();
+      for (const [file, info] of resolution.results) landPrices.set(keyOf(file), info);
+      landPriceInfo = {
+        enabled: true,
+        mode: resolution.mode || landMode,
+        considered: resolution.considered,
+        requests: resolution.requests,
+        called: resolution.called,
+        matched: resolution.matched,
+        failed: resolution.failed,
+        year: resolution.year,
+        keyError: resolution.keyError
+          ? { message: resolution.keyError.error || LAND_PRICE_ERROR_MESSAGE }
+          : null,
+      };
+    } catch {
+      landPriceInfo = {
+        enabled: true,
+        mode: landMode,
+        considered: 0,
+        requests: 0,
+        called: 0,
+        matched: 0,
+        failed: 0,
+        year: null,
+        keyError: { message: LAND_PRICE_ERROR_MESSAGE },
+      };
+    }
   }
 
   const base = groupFiles(docs, { runDate, warnMonths });

@@ -16,7 +16,7 @@ import {
   fetchLandPrice,
   parseLandPrice,
   resolveLandPrices,
-} from '../src/api/bldreg.js';
+} from '../src/api/landprice.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const pdfDir = path.join(root, 'fixtures', 'pdf');

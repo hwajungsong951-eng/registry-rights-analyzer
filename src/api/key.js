@@ -1,0 +1,55 @@
+// 인증키 선택·인코딩 공통 규칙. 키 값은 어디에도 저장하지 않고 호출 직전에만 쓴다.
+export const KEY_MODES = ['off', 'builtin', 'manual'];
+
+/**
+ * 공공데이터포털/vworld 키 인코딩: `%`가 있으면 이미 인코딩된 키로 보고 그대로,
+ * 없으면 encodeURIComponent 를 한 번만 적용한다.
+ */
+export function encodeKeyParam(raw) {
+  const value = String(raw == null ? '' : raw);
+  if (!value) return '';
+  return value.includes('%') ? value : encodeURIComponent(value);
+}
+
+/** 옵션에서 키 모드를 읽는다. 예전 `{enabled:true, serviceKey}` 형태는 직접 입력으로 본다. */
+export function keyMode(options = {}) {
+  if (KEY_MODES.includes(options.mode)) return options.mode;
+  if (options.enabled === false) return 'off';
+  if (options.enabled) return 'manual';
+  const raw = options.manualKey ?? options.serviceKey ?? options.key;
+  return raw == null || raw === '' ? 'off' : 'manual';
+}
+
+/**
+ * 인증키 오류(등록되지 않은 키·기간 만료 등)인지 판별한다.
+ * `SERVICE_KEY`/`SERVICE KEY`처럼 구분자 표기가 달라도 같은 것으로 본다.
+ */
+export function isAuthFailure(resultCode, resultMsg) {
+  const text = `${resultCode == null ? '' : resultCode} ${resultMsg == null ? '' : resultMsg}`
+    .toUpperCase()
+    .replace(/[^A-Z0-9가-힣]/g, '');
+  return /SERVICEKEY|INVALIDKEY|INCORRECTKEY|UNAVAILABLEKEY|ACCESSDENIED|PERMISSIONDENIED|DEADLINEHASEXPIRED|등록되지않은|인증키.{0,6}(유효|올바르|만료)|사용기간.{0,4}만료/.test(
+    text,
+  );
+}
+
+/**
+ * 모드에 따라 실제로 쓸 키를 고른다. 내장 키 문자열은 이 함수 밖으로 나가지 않는다.
+ * @param {object} options `{mode, manualKey, serviceKey, key, enabled}`
+ * @param {string} builtinKey 빌드 시 주입된 내장 키(없으면 '')
+ * @returns {{mode:string, key:string, error:string|null}}
+ *   error: 'builtin_unavailable' | 'key_required' | null
+ */
+export function selectKey(options = {}, builtinKey = '') {
+  const mode = keyMode(options);
+  if (mode === 'off') return { mode, key: '', error: null };
+  if (mode === 'builtin') {
+    const value = String(builtinKey == null ? '' : builtinKey);
+    return value
+      ? { mode, key: value, error: null }
+      : { mode, key: '', error: 'builtin_unavailable' };
+  }
+  const raw = options.manualKey ?? options.serviceKey ?? options.key ?? '';
+  const value = String(raw == null ? '' : raw);
+  return value.trim() ? { mode, key: value, error: null } : { mode, key: '', error: 'key_required' };
+}

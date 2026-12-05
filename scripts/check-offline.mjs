@@ -6,7 +6,10 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const distHtml = path.join(root, 'dist', '권리분석.html');
 const srcDir = path.join(root, 'src');
-const NETWORK_MODULE = path.join('src', 'api', 'bldreg.js');
+const NETWORK_MODULES = [
+  path.join('src', 'api', 'bldreg.js'),
+  path.join('src', 'api', 'landprice.js'),
+].map((p) => p.split(path.sep).join('/'));
 
 /**
  * 허용 URL 목록. "요청을 보내는 URL"이 아니라 "문자열로 존재할 수 있는 URL"만 허용한다.
@@ -120,13 +123,15 @@ async function checkSources() {
   const files = (await walk(srcDir)).filter((f) => f.endsWith('.js'));
   for (const file of files) {
     const rel = normalize(file);
-    if (rel === NETWORK_MODULE.split(path.sep).join('/')) continue;
+    if (NETWORK_MODULES.includes(rel)) continue;
     const text = await fs.readFile(file, 'utf8');
     const lines = stripComments(text).split(/\r?\n/);
     lines.forEach((line, index) => {
       for (const { re, label } of FORBIDDEN_SOURCE_PATTERNS) {
         if (re.test(line)) {
-          problems.push(`${rel}:${index + 1} — ${label} (네트워크 호출은 ${NETWORK_MODULE} 에만 허용)`);
+          problems.push(
+            `${rel}:${index + 1} — ${label} (네트워크 호출은 ${NETWORK_MODULES.join(', ')} 에만 허용)`,
+          );
         }
       }
     });
@@ -174,7 +179,7 @@ async function main() {
 
   console.log('오프라인 점검 통과');
   console.log(`  URL 문자열 ${total}개 중 허용 ${allowedCount}개, 외부 참조 0개, CSP 정상`);
-  console.log(`  src/ 네트워크 API: ${NETWORK_MODULE} 외 사용 없음`);
+  console.log(`  src/ 네트워크 API: ${NETWORK_MODULES.join(', ')} 외 사용 없음`);
 }
 
 main().catch((error) => {

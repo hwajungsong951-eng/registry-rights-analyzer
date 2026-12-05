@@ -75,11 +75,37 @@ function bjdCodesPlugin() {
   };
 }
 
+/** .env.local(선택)에서 API 키를 읽는다. 없으면 빈 값. 값은 로그에 찍지 않는다. */
+async function loadEnvLocal() {
+  const file = path.join(root, '.env.local');
+  let text;
+  try {
+    text = await fs.readFile(file, 'utf8');
+  } catch {
+    return {};
+  }
+  const env = {};
+  for (const line of text.split(/\r?\n/)) {
+    const match = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/.exec(line);
+    if (!match) continue;
+    let value = match[2].trim();
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1);
+    }
+    env[match[1]] = value;
+  }
+  return env;
+}
+
 async function main() {
   const compatSource = await fs.readFile(compatFile, 'utf8');
   if (!compatSource.includes(COMPAT_START) || !compatSource.includes(COMPAT_END)) {
     throw new Error('compat.js 에 __COMPAT_START__/__COMPAT_END__ 표시가 필요합니다.');
   }
+  const env = await loadEnvLocal();
 
   const cmaps = await readBase64Map(path.join(pdfjsDir, 'cmaps'), KOREAN_CMAP_FILES);
   const fonts = await readBase64Map(path.join(pdfjsDir, 'standard_fonts'), STANDARD_FONT_FILES);
@@ -92,6 +118,11 @@ async function main() {
     platform: 'browser',
     target: ['chrome100', 'firefox102', 'safari16'],
     charset: 'utf8',
+    define: {
+      // npm run build 때만 .env.local 값을 상수로 치환한다. 없으면 빈 문자열.
+      __BLDREG_KEY__: JSON.stringify(env.BLDREG_KEY || ''),
+      __LANDPRICE_KEY__: JSON.stringify(env.LANDPRICE_KEY || ''),
+    },
     outfile: path.join(root, 'dist', 'bundle.js'),
     write: false,
     minify: true,
@@ -139,6 +170,9 @@ async function main() {
   console.log(`  CMap 자산: ${KOREAN_CMAP_FILES.length}개, 원본 ${kb(cmaps.raw)} → base64 ${kb(cmaps.encoded)}`);
   console.log(`  표준 글꼴: ${STANDARD_FONT_FILES.length}개, 원본 ${kb(fonts.raw)} → base64 ${kb(fonts.encoded)}`);
   console.log(`  오프라인 자산 합계: ${kb(assetsBytes)} (base64)`);
+  console.log(
+    `  내장 키: 건축물대장 ${env.BLDREG_KEY ? '있음' : '없음'}, 공시지가 ${env.LANDPRICE_KEY ? '있음' : '없음'}`,
+  );
   console.log(`  폴리필 적용 API: ${usedApis.join(', ')}`);
 }
 

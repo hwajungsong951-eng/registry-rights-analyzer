@@ -6,6 +6,8 @@ import { pdfWorkerSource } from '../pdf/worker-source.js';
 import { offlineBinaryDataFactoryClass } from '../pdf/offline-assets.js';
 import { getSheetNames, readWorkbook } from '../excel/reader.js';
 import { runBatch } from '../batch/pipeline.js';
+import { hasBuiltinKey as bldregHasBuiltin } from '../api/bldreg.js';
+import { hasBuiltinKey as landPriceHasBuiltin } from '../api/landprice.js';
 import { downloadBlob, renderReport } from './report.js';
 
 function base64ToBytes(base64) {
@@ -45,10 +47,14 @@ export function initApp(doc = document) {
   const xlsxDefaultButton = doc.getElementById('xlsx-default');
   const xlsxStatus = doc.getElementById('xlsx-status');
   const xlsxOutput = doc.getElementById('xlsx-output');
-  const bldregEnabledInput = doc.getElementById('bldreg-enabled');
+  const bldregBuiltinStatus = doc.getElementById('bldreg-builtin-status');
+  const bldregKeyRow = doc.getElementById('bldreg-key-row');
   const bldregKeyInput = doc.getElementById('bldreg-key');
-  const landPriceEnabledInput = doc.getElementById('landprice-enabled');
+  const bldregRadioInputs = [...doc.querySelectorAll('input[name="bldreg-mode"]')];
+  const landPriceBuiltinStatus = doc.getElementById('landprice-builtin-status');
+  const landPriceKeyRow = doc.getElementById('landprice-key-row');
   const landPriceKeyInput = doc.getElementById('landprice-key');
+  const landPriceRadioInputs = [...doc.querySelectorAll('input[name="landprice-mode"]')];
   const landPriceDomainInput = doc.getElementById('landprice-domain');
   const warnMonthsInput = doc.getElementById('warn-months');
   const coOwnerSelect = doc.getElementById('coowner-assign');
@@ -70,9 +76,9 @@ export function initApp(doc = document) {
     masked: true,
     controller: null,
     running: false,
-    bldregEnabled: false,
+    bldregMode: bldregHasBuiltin ? 'builtin' : 'off',
     serviceKey: '',
-    landPriceEnabled: false,
+    landPriceMode: landPriceHasBuiltin ? 'builtin' : 'off',
     vworldKey: '',
     vworldDomain: 'localhost',
     warnMonths: 3,
@@ -118,10 +124,9 @@ export function initApp(doc = document) {
       if (batchStatus) batchStatus.textContent = strings.batchIdle;
       return;
     }
-    let bldreg = { enabled: false };
-    if (state.bldregEnabled) {
-      const key = state.serviceKey.trim();
-      if (!key) {
+    let bldreg = { mode: state.bldregMode, manualKey: state.serviceKey };
+    if (bldreg.mode !== 'off') {
+      if (bldreg.mode === 'manual' && !state.serviceKey.trim()) {
         if (batchStatus) {
           batchStatus.classList.add('error');
           batchStatus.textContent = strings.bldregKeyRequired;
@@ -130,15 +135,16 @@ export function initApp(doc = document) {
       }
       if (!window.confirm(strings.bldregConfirm)) {
         if (batchStatus) batchStatus.textContent = strings.bldregSkipped;
-        bldreg = { enabled: false };
-      } else {
-        bldreg = { enabled: true, serviceKey: key };
+        bldreg = { mode: 'off' };
       }
     }
-    let landPrice = { enabled: false };
-    if (state.landPriceEnabled) {
-      const key = state.vworldKey.trim();
-      if (!key) {
+    let landPrice = {
+      mode: state.landPriceMode,
+      manualKey: state.vworldKey,
+      domain: state.vworldDomain.trim() || 'localhost',
+    };
+    if (landPrice.mode !== 'off') {
+      if (landPrice.mode === 'manual' && !state.vworldKey.trim()) {
         if (batchStatus) {
           batchStatus.classList.add('error');
           batchStatus.textContent = strings.landPriceKeyRequired;
@@ -147,13 +153,7 @@ export function initApp(doc = document) {
       }
       if (!window.confirm(strings.landPriceConfirm)) {
         if (batchStatus) batchStatus.textContent = strings.landPriceSkipped;
-        landPrice = { enabled: false };
-      } else {
-        landPrice = {
-          enabled: true,
-          key,
-          domain: state.vworldDomain.trim() || 'localhost',
-        };
+        landPrice = { mode: 'off' };
       }
     }
     state.controller = new AbortController();
@@ -253,21 +253,61 @@ export function initApp(doc = document) {
     });
   }
 
-  if (bldregEnabledInput) {
-    bldregEnabledInput.addEventListener('change', () => {
-      state.bldregEnabled = Boolean(bldregEnabledInput.checked);
-    });
-  }
+  const initApiMode = ({ radios, builtinStatus, keyRow, mode, hasBuiltin, onMode }) => {
+    if (!radios.length) return;
+    const builtinRadio = radios.find((input) => input.value === 'builtin');
+    if (builtinRadio) builtinRadio.disabled = !hasBuiltin;
+    for (const input of radios) input.checked = input.value === mode;
+    radios.forEach((input) => input.addEventListener('change', () => onMode(input.value)));
+    const show = (value) => {
+      if (keyRow) keyRow.hidden = value !== 'manual';
+      if (builtinStatus) {
+        builtinStatus.textContent = hasBuiltin
+          ? value === 'builtin'
+            ? strings.apiBuiltinActive
+            : strings.apiBuiltinAvailable
+          : strings.apiBuiltinUnavailable;
+      }
+    };
+    const sync = () => {
+      const checked = radios.find((input) => input.checked);
+      show(checked ? checked.value : 'off');
+    };
+    radios.forEach((input) =>
+      input.addEventListener('change', () => {
+        const checked = radios.find((item) => item.checked);
+        show(checked ? checked.value : 'off');
+      }),
+    );
+    sync();
+  };
+
+  initApiMode({
+    radios: bldregRadioInputs,
+    builtinStatus: bldregBuiltinStatus,
+    keyRow: bldregKeyRow,
+    mode: state.bldregMode,
+    hasBuiltin: bldregHasBuiltin,
+    onMode: (mode) => {
+      state.bldregMode = mode;
+    },
+  });
   if (bldregKeyInput) {
     bldregKeyInput.addEventListener('input', () => {
       state.serviceKey = bldregKeyInput.value;
     });
   }
-  if (landPriceEnabledInput) {
-    landPriceEnabledInput.addEventListener('change', () => {
-      state.landPriceEnabled = Boolean(landPriceEnabledInput.checked);
-    });
-  }
+
+  initApiMode({
+    radios: landPriceRadioInputs,
+    builtinStatus: landPriceBuiltinStatus,
+    keyRow: landPriceKeyRow,
+    mode: state.landPriceMode,
+    hasBuiltin: landPriceHasBuiltin,
+    onMode: (mode) => {
+      state.landPriceMode = mode;
+    },
+  });
   if (landPriceKeyInput) {
     landPriceKeyInput.addEventListener('input', () => {
       state.vworldKey = landPriceKeyInput.value;

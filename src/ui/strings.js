@@ -42,6 +42,15 @@ export const strings = {
   landPriceBasis: (year) => `공시지가 ${year || '최신'} 기준`,
   landPriceError: '공시지가 조회 실패(vworld 키/네트워크) — G열은 공란으로 두고 계속합니다.',
 
+  // 인증키 모드(공통)
+  apiModeOff: '사용 안 함',
+  apiModeBuiltin: '내장 키 사용',
+  apiModeManual: '직접 입력',
+  apiBuiltinActive: '내장 키 사용 중 (키 값은 표시하지 않습니다)',
+  apiBuiltinAvailable: '내장 키 사용 가능',
+  apiBuiltinUnavailable: '내장 키 없음 — .env.local 에 키를 넣고 다시 빌드해야 선택할 수 있습니다.',
+  apiKeyMemoryOnly: '직접 입력한 키는 메모리에만 두고 새로고침하면 사라집니다.',
+
   // P7 일괄 처리·리포트
   batchSectionTitle: '3. 일괄 처리 (PDF 여러 개 → 시트별 xlsx ZIP)',
   batchChoose: '등기부 PDF 선택 (여러 개)',

@@ -91,23 +91,45 @@
 
 <div class="panel">
   <h2>4. 건축년도 (선택)</h2>
-  <label class="check-row" for="bldreg-enabled">
-    <input id="bldreg-enabled" type="checkbox">
-    건축물대장 API로 D열 건축년도를 채운다 (사용승인일 연·월 기준)
+  <div id="bldreg-builtin-status" class="status">내장 키 상태 확인 중…</div>
+  <label class="check-row" for="bldreg-mode-off">
+    <input id="bldreg-mode-off" type="radio" name="bldreg-mode" value="off" checked>
+    사용 안 함
   </label>
-  <label for="bldreg-key">인증키 (메모리에만 보관하고 저장하지 않습니다)</label>
-  <input id="bldreg-key" type="password" autocomplete="off" spellcheck="false">
+  <label class="check-row" for="bldreg-mode-builtin">
+    <input id="bldreg-mode-builtin" type="radio" name="bldreg-mode" value="builtin" disabled>
+    내장 키 사용
+  </label>
+  <label class="check-row" for="bldreg-mode-manual">
+    <input id="bldreg-mode-manual" type="radio" name="bldreg-mode" value="manual">
+    직접 입력
+  </label>
+  <div id="bldreg-key-row" hidden>
+    <label for="bldreg-key">인증키 (메모리에만 보관하고 저장하지 않습니다)</label>
+    <input id="bldreg-key" type="password" autocomplete="off" spellcheck="false">
+  </div>
   <div class="status">기본은 호출하지 않습니다. 켜면 지번이 공공 API 서버로 전송됩니다.</div>
 </div>
 
 <div class="panel">
   <h2>5. 토지 공시지가 (선택)</h2>
-  <label class="check-row" for="landprice-enabled">
-    <input id="landprice-enabled" type="checkbox">
-    토지 G열 공시지가를 채운다 (원/㎡, 최신 기준)
+  <div id="landprice-builtin-status" class="status">내장 키 상태 확인 중…</div>
+  <label class="check-row" for="landprice-mode-off">
+    <input id="landprice-mode-off" type="radio" name="landprice-mode" value="off" checked>
+    사용 안 함
   </label>
-  <label for="landprice-key">vworld 인증키 (메모리에만 보관하고 저장하지 않습니다)</label>
-  <input id="landprice-key" type="password" autocomplete="off" spellcheck="false">
+  <label class="check-row" for="landprice-mode-builtin">
+    <input id="landprice-mode-builtin" type="radio" name="landprice-mode" value="builtin" disabled>
+    내장 키 사용
+  </label>
+  <label class="check-row" for="landprice-mode-manual">
+    <input id="landprice-mode-manual" type="radio" name="landprice-mode" value="manual">
+    직접 입력
+  </label>
+  <div id="landprice-key-row" hidden>
+    <label for="landprice-key">vworld 인증키 (메모리에만 보관하고 저장하지 않습니다)</label>
+    <input id="landprice-key" type="password" autocomplete="off" spellcheck="false">
+  </div>
   <div class="option-row">
     <label for="landprice-domain">vworld 등록 도메인</label>
     <input id="landprice-domain" type="text" value="localhost" spellcheck="false">
