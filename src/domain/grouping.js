@@ -367,6 +367,11 @@ export function groupFiles(extractions, options = {}) {
       land.push(...rows.land);
       building.push(...rows.building);
 
+      // P4 파일 경고의 W18(비평가 지목)을 P5 리포트에도 코드/문구로 남긴다.
+      if ((doc.warnings || []).includes('W18')) {
+        addWarning(bag, file, 'W18', '가치평가 비대상 지목 포함');
+      }
+
       const producer = norm(doc.producer).toLowerCase();
       if (producer.includes('printtopdf')) addWarning(bag, file, 'W13', '생성기 Print-To-PDF');
 

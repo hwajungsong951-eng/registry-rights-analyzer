@@ -1,0 +1,207 @@
+// P6: 시트 그룹 JSON → 회사 양식 xlsx 1개(새 파일). 수식·병합·서식을 보존한다.
+// 참조 구현: fixtures/_gen/fill_groups.mjs (규칙이 모호하면 이 파일을 따른다).
+import ExcelJS from 'exceljs';
+import { colName, insertColumns, insertRows, stripCache, unshare } from './insert.js';
+import { validateTemplate, isFormulaValue } from './mapping.js';
+
+export class TemplateError extends Error {
+  constructor(problems) {
+    super(problems.map((problem) => problem.message).join(' '));
+    this.name = 'TemplateError';
+    this.code = 'E07';
+    this.cells = problems.map((problem) => problem.cell).filter(Boolean);
+    this.problems = problems;
+  }
+}
+
+function clearInputs(worksheet, mapping) {
+  const clearCell = (address) => {
+    const cell = worksheet.getCell(address);
+    if (isFormulaValue(cell.value)) return;
+    if (cell.isMerged && cell.master.address !== cell.address) return;
+    cell.value = null;
+  };
+
+  for (const address of mapping.clearBeforeFill?.cells || []) clearCell(address);
+  for (const range of mapping.clearBeforeFill?.ranges || []) {
+    const [start, end = start] = range.split(':');
+    const startMatch = /^([A-Z]+)(\d+)$/.exec(start);
+    const endMatch = /^([A-Z]+)(\d+)$/.exec(end);
+    if (!startMatch || !endMatch) continue;
+    const startCol = startMatch[1];
+    const endCol = endMatch[1];
+    const startRow = Number(startMatch[2]);
+    const endRow = Number(endMatch[2]);
+    for (let row = Math.min(startRow, endRow); row <= Math.max(startRow, endRow); row += 1) {
+      for (let colIndex = colToNumber(startCol); colIndex <= colToNumber(endCol); colIndex += 1) {
+        clearCell(`${colName(colIndex)}${row}`);
+      }
+    }
+  }
+}
+
+function colToNumber(name) {
+  return String(name)
+    .split('')
+    .reduce((acc, ch) => acc * 26 + ch.charCodeAt(0) - 64, 0);
+}
+
+function restoreLandFormulas(worksheet, mapping) {
+  const rows = mapping.restoreFormulas?.land?.rows || '7:16';
+  const [first, last] = rows.split(':').map(Number);
+  const patterns = mapping.restoreFormulas?.land?.cells || {
+    F: '+E{r}*0.3025',
+    H: 'G{r}*3.3058',
+    I: '+E{r}*G{r}',
+    K: 'J{r}*3.3058',
+    L: '+J{r}*E{r}',
+  };
+  for (let row = first; row <= last; row += 1) {
+    for (const [column, pattern] of Object.entries(patterns)) {
+      const cell = worksheet.getCell(`${column}${row}`);
+      if (!isFormulaValue(cell.value)) cell.value = { formula: pattern.replace(/\{r\}/g, row) };
+    }
+  }
+}
+
+function ensureBuildingFormulas(worksheet, firstRow, lastRow) {
+  const model = worksheet.getRow(firstRow + 3);
+  for (let row = firstRow + 4; row <= lastRow; row += 1) {
+    for (const column of ['F', 'K', 'L']) {
+      const cell = worksheet.getCell(`${column}${row}`);
+      if (isFormulaValue(cell.value)) continue;
+      const source = model.getCell(column).value;
+      if (!source || typeof source !== 'object' || !source.formula) continue;
+      cell.value = {
+        formula: source.formula.replace(
+          /(\$?[A-Z]{1,3})(\$?)(\d+)/g,
+          (match, letters, dollar, rowNumber) => letters + dollar + row,
+        ),
+      };
+    }
+  }
+}
+
+/**
+ * 그룹 1개 → xlsx Buffer.
+ * @param {Buffer|Uint8Array} templateBuf template_blank.xlsx (또는 사용자가 올린 양식)
+ * @param {object} sheetGroup P5 시트 그룹
+ * @param {object} mapping cell_mapping.json
+ * @returns {Promise<Buffer>}
+ */
+export async function writeWorkbook(templateBuf, sheetGroup, mapping) {
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(templateBuf);
+
+  const sheetName = mapping.template?.sheet || '양식';
+  const worksheet = workbook.getWorksheet(sheetName);
+  const validation = validateTemplate(worksheet, mapping);
+  if (!validation.ok) throw new TemplateError(validation.problems);
+
+  unshare(worksheet);
+  stripCache(worksheet);
+  clearInputs(worksheet, mapping);
+  restoreLandFormulas(worksheet, mapping);
+
+  const landRows = sheetGroup.land || [];
+  const buildingRows = sheetGroup.building || [];
+  const mortgages = sheetGroup.mortgages || [];
+  const landMax = mapping.blocks?.land?.capacity ?? 10;
+  const buildingMax = mapping.blocks?.building?.capacity ?? 20;
+  const addLand = Math.max(0, landRows.length - landMax);
+  const addBuilding = Math.max(0, buildingRows.length - buildingMax);
+
+  // ① 건물 행(아래 블록 먼저) ② 토지 행 ③ 근저당 열 (순서 고정)
+  if (addBuilding > 0) {
+    insertRows(
+      worksheet,
+      mapping.blocks.building.overflow.insertAt,
+      addBuilding,
+      mapping.blocks.building.overflow.modelRow,
+      mapping.blocks.building.overflow.fillFormulaFromModel,
+    );
+  }
+  if (addLand > 0) {
+    insertRows(
+      worksheet,
+      mapping.blocks.land.overflow.insertAt,
+      addLand,
+      mapping.blocks.land.overflow.modelRow,
+      mapping.blocks.land.overflow.fillFormulaFromModel,
+    );
+  }
+
+  const buildingFirst = (mapping.blocks?.building?.firstRow ?? 18) + addLand;
+  const buildingLast = (mapping.blocks?.building?.lastRow ?? 37) + addLand + addBuilding;
+  ensureBuildingFormulas(worksheet, buildingFirst, buildingLast);
+
+  const addMortgages = Math.max(0, mortgages.length - (mapping.mortgageColumns?.defaultCount ?? 3));
+  if (addMortgages > 0) {
+    insertColumns(
+      worksheet,
+      colToNumber(mapping.mortgageColumns.overflow.insertBeforeCol),
+      addMortgages,
+      colToNumber(mapping.mortgageColumns.overflow.modelCol),
+      48 + addLand + addBuilding,
+    );
+  }
+
+  const mortgageColumns = Array.from(
+    { length: Math.max(mapping.mortgageColumns?.defaultCount ?? 3, mortgages.length) },
+    (_, index) => colName(13 + index),
+  );
+  const sunColumn = colName(16 + addMortgages);
+  const ownerColumn = colName(17 + addMortgages);
+  const remarkColumn = colName(18 + addMortgages);
+
+  worksheet.getCell(mapping.single.title.cell).value = `${sheetGroup.title} 부동산 권리분석`;
+  worksheet.getCell(mapping.single.asOf.cell).value = `(기준 :  ${sheetGroup.asof || ''})`;
+
+  mortgages.forEach((mortgage, index) => {
+    worksheet.getCell(`${mortgageColumns[index]}${mapping.single.mortgageAmountRow.row}`).value = mortgage.amountK;
+    worksheet.getCell(`${mortgageColumns[index]}${mapping.single.mortgageHeaderRow.row}`).value = mortgage.header;
+  });
+
+  const amountOf = (marks) => marks.reduce((sum, index) => sum + mortgages[index].amount, 0);
+
+  landRows.forEach((property, index) => {
+    const row = (mapping.blocks?.land?.firstRow ?? 7) + index;
+    worksheet.getCell(`A${row}`).value = index + 1;
+    worksheet.getCell(`B${row}`).value = property.address;
+    worksheet.getCell(`C${row}`).value = property.category;
+    worksheet.getCell(`E${row}`).value = property.area;
+    for (const mark of property.marks || []) worksheet.getCell(`${mortgageColumns[mark]}${row}`).value = 'O';
+    if ((property.marks || []).length) worksheet.getCell(`${sunColumn}${row}`).value = amountOf(property.marks);
+    worksheet.getCell(`${ownerColumn}${row}`).value = property.owner;
+    if (property.remark) worksheet.getCell(`${remarkColumn}${row}`).value = property.remark;
+  });
+
+  let sequence = 0;
+  buildingRows.forEach((property, index) => {
+    const row = buildingFirst + index;
+    if (property.first) {
+      sequence += 1;
+      worksheet.getCell(`A${row}`).value = sequence;
+      worksheet.getCell(`B${row}`).value = property.address;
+    }
+    worksheet.getCell(`C${row}`).value = property.struct;
+    worksheet.getCell(`E${row}`).value = property.area;
+    for (const mark of property.marks || []) worksheet.getCell(`${mortgageColumns[mark]}${row}`).value = 'O';
+    if ((property.marks || []).length) worksheet.getCell(`${sunColumn}${row}`).value = amountOf(property.marks);
+    worksheet.getCell(`${ownerColumn}${row}`).value = property.owner;
+    if (property.remark) worksheet.getCell(`${remarkColumn}${row}`).value = property.remark;
+  });
+
+  if (addMortgages > 0) {
+    worksheet.pageSetup.scale = Math.floor((70 * 262) / (262 + 13.3 * addMortgages));
+  }
+
+  // 캐시 결과 없이 저장하고, 엑셀이 열 때 전체 재계산하게 한다.
+  stripCache(worksheet);
+  workbook.calcProperties.fullCalcOnLoad = true;
+  workbook.creator = 'registry-rights-analyzer';
+  workbook.lastModifiedBy = 'registry-rights-analyzer';
+
+  const output = await workbook.xlsx.writeBuffer();
+  return Buffer.from(output);
+}

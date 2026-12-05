@@ -16,3 +16,17 @@
   - 표준 글꼴 14개(Liberation/Foxit): 원본 756 KB → base64 1008 KB
   - `src/pdf/cmap.js`의 `OfflineBinaryDataFactory`가 base64를 요청 시점에 Uint8Array로 디코딩한다. 네트워크 요청은 없다.
 - `npm audit` 결과 exceljs의 전이 의존성에서 moderate 경고가 나온다. 런타임은 로컬 파일만 처리하고 네트워크를 쓰지 않으므로 P0에서는 그대로 두고, P6에서 실제 사용 범위를 확인한 뒤 교체·완화 여부를 판단한다.
+
+## P6 판단: exceljs 전이 의존성 `npm audit` moderate 7건
+
+- 확인일 2026-12-05, `npm audit --json` 결과 **moderate 7 · high 0 · critical 0**. 모두 직접 의존성 `exceljs@4.4.0`의 전이 의존성이다.
+- 경로와 내용
+  - `exceljs → archiver@5.3.2 → zip-stream@4.1.1 → archiver-utils@2.1.0 → glob@7.2.3`: `glob` GHSA-c6wh-w8c3-cv3g (절대 `ignore` 패턴이 `root`/`cwd`에 중괄호가 있으면 무시됨).
+  - `exceljs → uuid@8.3.2`: GHSA-w5hq-g745-h8pq (v3/v5/v6에서 호출자가 `buf`를 넘길 때 경계 검사 누락). exceljs는 조건부서식 확장 ID 생성에 `uuid.v4()`만 쓴다.
+- `npm audit fix`가 제시하는 경로는 `exceljs@3.4.0`으로의 **다운그레이드**(semver major)뿐이라 적용하지 않는다. 4.4.0보다 높은 패치 버전은 아직 없다.
+- 이 제품의 영향도
+  - 제품은 **단일 HTML · 오프라인**이며, 사용자가 고른 PDF와 회사 양식 xlsx만 브라우저 메모리에서 처리한다. 서버·계정·원격 저장이 없고, `src/api/bldreg.js`(P8, 기본 비활성) 외 네트워크 호출이 없다.
+  - 브라우저 번들은 exceljs의 `browser` 진입점(`dist/exceljs.min.js`)을 쓴다. 빌드 산출물(`dist/권리분석.html`)에 `archiver`·`readFileSync` 문자열이 없음을 확인했고, 파일 시스템·glob 탐색 경로를 포함하지 않는다.
+  - `glob` 경고는 사용자가 조작한 glob 패턴/루트를 처리할 때의 문제인데, 이 제품은 glob을 호출하지 않는다. `uuid` 경고는 v3/v5/v6 + `buf` 인자 경로인데, exceljs는 v4만 호출한다.
+  - 따라서 현재 사용 범위에서는 **실질적 악용 경로가 없다**고 판단한다. 다만 전이 의존성 자체는 남아 있으므로, exceljs가 전이 의존성을 올린 버전을 내면 교체하고, P7에서 ZIP 생성에 `fflate`를 계속 써 exceljs의 archiver 경로를 제품 번들에 포함하지 않는다.
+

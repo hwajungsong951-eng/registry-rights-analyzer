@@ -268,6 +268,21 @@ test('근저당 열이 8개를 넘으면 시트 W20', () => {
   assert.ok(report.files.A.codes.includes('W20'));
 });
 
+test('P5 리포트도 W18(비평가 지목)을 파일 코드와 문구로 표시한다', () => {
+  const owner = [
+    { name: '가상일', id: '010203-*******', current_name: '가상일', is_corp: false, role: '소유자', share: null },
+  ];
+  const doc = minimalDoc('A.pdf', owner);
+  doc.properties[0].category = '도로';
+  doc.warnings = ['W18'];
+
+  const { sheets, report } = groupFiles([doc], { runDate: RUN_DATE });
+
+  assert.ok(report.files.A.codes.includes('W18'));
+  assert.ok(report.files.A.messages.includes('가치평가 비대상 지목 포함'));
+  assert.ok(sheets[0].warnings.includes('W18'));
+});
+
 test('stress_groups.json 은 P6 입력 형식(토지 12·건물 24·근저당 6)을 유지한다', () => {
   const stress = JSON.parse(fs.readFileSync(path.join(groupsDir, 'stress_groups.json'), 'utf8'));
 
