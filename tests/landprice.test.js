@@ -253,6 +253,16 @@ test('writeWorkbook: 토지 행 G열에 공시지가(원/㎡)를 쓰고 G5 연�
   assert.equal(ws.getCell('G5').value, '공시 지가 (2025)');
 });
 
+test('writeWorkbook: 저장된 선택 셀을 A1로 고정한다(양식 원본은 J20)', async () => {
+  const buffer = await writeWorkbook(templateBuf, groups[0], mapping);
+  const zip = unzipSync(new Uint8Array(buffer));
+  const sheet = Object.keys(zip).find((name) => name.includes('worksheets/sheet'));
+  const xml = Buffer.from(zip[sheet]).toString('utf8');
+  const views = xml.match(/<sheetViews>[\s\S]*?<\/sheetViews>/)[0];
+  assert.match(views, /activeCell="A1"/);
+  assert.doesNotMatch(views, /activeCell="J20"/);
+});
+
 test('writeWorkbook: 건물 행에는 공시지가를 쓰지 않는다', async () => {
   const group = JSON.parse(JSON.stringify(groups[1]));
   group.building[0].landPrice = 999999;

@@ -103,6 +103,11 @@ export async function writeWorkbook(templateBuf, sheetGroup, mapping) {
   const validation = validateTemplate(worksheet, mapping);
   if (!validation.ok) throw new TemplateError(validation.problems);
 
+  // 저장된 선택 셀이 J20 등이면 Excel이 그 위치로 스크롤해 내용이 안 보인다. 항상 A1에서 연다.
+  worksheet.views = [
+    { state: 'normal', activeCell: 'A1', topLeftCell: 'A1', showGridLines: false, zoomScale: 100 },
+  ];
+
   unshare(worksheet);
   stripCache(worksheet);
   clearInputs(worksheet, mapping);
