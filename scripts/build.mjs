@@ -147,7 +147,11 @@ async function main() {
     throw new Error(`번들 문법 검사 실패: ${error.message}`);
   }
 
-  const template = await fs.readFile(srcHtml, 'utf8');
+  let template = await fs.readFile(srcHtml, 'utf8');
+  // 제작자만 쓰는 빌드 옵션: .env.local 의 WATERMARK=off 이면 하단 워터마크를 산출물에서 제거한다.
+  if (String(env.WATERMARK || '').toLowerCase() === 'off') {
+    template = template.replace(/<!--WATERMARK_START-->[\s\S]*?<!--WATERMARK_END-->/, '');
+  }
   const marker = '<!--APP_SCRIPT-->';
   if (!template.includes(marker)) {
     throw new Error(`HTML 템플릿에 ${marker} 표시가 없습니다.`);

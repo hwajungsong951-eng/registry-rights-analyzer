@@ -44,6 +44,7 @@
   .option-row { display: flex; align-items: center; gap: 10px; margin: 6px 0; font-size: 12px; color: #1f2328; }
   .option-row input[type=number] { width: 72px; }
   .notice { font-size: 12px; color: #57606a; margin-top: 10px; line-height: 1.5; }
+  .watermark { margin: 28px auto 8px; padding-top: 12px; border-top: 1px solid #d8dee4; max-width: 980px; text-align: center; font-size: 11px; line-height: 1.7; color: #8b949e; }
 </style>
 </head>
 <body>
@@ -144,6 +145,13 @@
   <div id="batch-status" class="status" role="status" aria-live="polite">PDF를 선택하고 분석을 시작하세요.</div>
   <div id="batch-report"></div>
 </div>
+
+<!--WATERMARK_START-->
+<footer class="watermark" id="app-watermark">
+  제작 및 저작권자 : 제일사료 주식회사 고객경영지원 송화중<br>
+  배포시 반드시 제작 및 저작자의 승인을 받을 것
+</footer>
+<!--WATERMARK_END-->
 
 <!--APP_SCRIPT-->
 </body>
