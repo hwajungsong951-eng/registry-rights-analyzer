@@ -207,3 +207,17 @@ test('writeWorkbook 은 브라우저에서도 쓸 수 있는 일반 Uint8Array �
   const out = await writeWorkbook(templateBuf, expectedGroups[0], mapping);
   assert.equal(out.constructor, Uint8Array);
 });
+
+test('금액 셀 서식: 헤더·4행은 천원, P열 행 합계는 원 값을 천원으로 표시', async () => {
+  const out = await writeWorkbook(templateBuf, expectedGroups[0], mapping);
+  const ws = (await loadWorkbook(out)).getWorksheet('양식');
+  // 4행·머리글 금액은 값 자체가 천원이다.
+  assert.equal(ws.getCell('M4').numFmt, '#,##0');
+  assert.equal(ws.getCell('N4').numFmt, '#,##0');
+  assert.equal(ws.getCell('P4').numFmt, '#,##0');
+  // P열 행별 합은 값은 원 단위지만 표시는 1000으로 나눠 천원으로 보여 준다.
+  const rowSum = ws.getCell('P7');
+  assert.equal(rowSum.numFmt, '#,##0,');
+  assert.equal(typeof rowSum.value, 'number');
+  assert.ok(rowSum.value >= 1000000, `원 단위 값 유지: ${rowSum.value}`);
+});

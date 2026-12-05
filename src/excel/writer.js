@@ -14,6 +14,11 @@ export class TemplateError extends Error {
   }
 }
 
+// 금액 표시 서식. 헤더·4행은 값 자체가 천원, P열 행별 합은 값이 원이므로
+// 셀 서식으로 1000으로 나누어 표시한다(수식 값은 원 단위 그대로 유지).
+const THOUSAND_WON_FORMAT = '#,##0';
+const WON_TO_THOUSAND_FORMAT = '#,##0,';
+
 function clearInputs(worksheet, mapping) {
   const clearCell = (address) => {
     const cell = worksheet.getCell(address);
@@ -158,11 +163,24 @@ export async function writeWorkbook(templateBuf, sheetGroup, mapping) {
   worksheet.getCell(mapping.single.asOf.cell).value = `(기준 :  ${sheetGroup.asof || ''})`;
 
   mortgages.forEach((mortgage, index) => {
-    worksheet.getCell(`${mortgageColumns[index]}${mapping.single.mortgageAmountRow.row}`).value = mortgage.amountK;
+    const amountCell = worksheet.getCell(
+      `${mortgageColumns[index]}${mapping.single.mortgageAmountRow.row}`,
+    );
+    amountCell.value = mortgage.amountK;
+    amountCell.numFmt = THOUSAND_WON_FORMAT;
     worksheet.getCell(`${mortgageColumns[index]}${mapping.single.mortgageHeaderRow.row}`).value = mortgage.header;
   });
+  worksheet.getCell(`${sunColumn}${mapping.single.mortgageAmountRow.row}`).numFmt = THOUSAND_WON_FORMAT;
 
   const amountOf = (marks) => marks.reduce((sum, index) => sum + mortgages[index].amount, 0);
+
+  const setRowSum = (row, marks) => {
+    const cell = worksheet.getCell(`${sunColumn}${row}`);
+    if ((marks || []).length) cell.value = amountOf(marks);
+    // 값은 원 단위, 표시는 천원 단위.
+    cell.numFmt = WON_TO_THOUSAND_FORMAT;
+    return cell;
+  };
 
   landRows.forEach((property, index) => {
     const row = (mapping.blocks?.land?.firstRow ?? 7) + index;
@@ -171,7 +189,7 @@ export async function writeWorkbook(templateBuf, sheetGroup, mapping) {
     worksheet.getCell(`C${row}`).value = property.category;
     worksheet.getCell(`E${row}`).value = property.area;
     for (const mark of property.marks || []) worksheet.getCell(`${mortgageColumns[mark]}${row}`).value = 'O';
-    if ((property.marks || []).length) worksheet.getCell(`${sunColumn}${row}`).value = amountOf(property.marks);
+    setRowSum(row, property.marks);
     worksheet.getCell(`${ownerColumn}${row}`).value = property.owner;
     if (property.remark) worksheet.getCell(`${remarkColumn}${row}`).value = property.remark;
   });
@@ -191,7 +209,7 @@ export async function writeWorkbook(templateBuf, sheetGroup, mapping) {
       worksheet.getCell(`D${row}`).value = Number.isNaN(year) ? property.builtYear : year;
     }
     for (const mark of property.marks || []) worksheet.getCell(`${mortgageColumns[mark]}${row}`).value = 'O';
-    if ((property.marks || []).length) worksheet.getCell(`${sunColumn}${row}`).value = amountOf(property.marks);
+    setRowSum(row, property.marks);
     worksheet.getCell(`${ownerColumn}${row}`).value = property.owner;
     if (property.remark) worksheet.getCell(`${remarkColumn}${row}`).value = property.remark;
   });
