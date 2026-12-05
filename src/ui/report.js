@@ -272,6 +272,9 @@ export function renderReport(container, report, options = {}) {
     );
   }
   if (actions.childNodes.length) container.append(actions);
+  if (options.zipBlob && options.onDownloadZip) {
+    container.append(el('div', { className: 'status', textContent: strings.reportZipHint }));
+  }
 
   // 수동 보정: PDF별로 이동할 시트를 고른 뒤 다시 분석한다.
   const movable = report.fileList.filter((file) => !file.failed);

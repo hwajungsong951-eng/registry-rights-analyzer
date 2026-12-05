@@ -64,6 +64,8 @@ export const strings = {
   reportMasking: '이름 마스킹',
   reportDownloadZip: 'ZIP 다운로드',
   reportDownloadDiag: '비식별 진단 JSON',
+  reportZipHint:
+    '압축을 푼 xlsx가 Excel 보호 보기로 열리면 상단의 [편집 사용]을 누르세요. ZIP 속성에서 [차단 해제]를 체크한 뒤 풀면 매번 뜨지 않습니다.',
   reportManualTitle: '수동 보정 (PDF를 다른 시트로 이동)',
   reportManualHint: '시트를 바꾼 뒤 다시 분석하면 그룹이 다시 계산됩니다.',
   reportReanalyze: '다시 분석',
