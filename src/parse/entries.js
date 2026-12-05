@@ -61,6 +61,8 @@ export function buildEntries(zone, page) {
     for (let c = 0; c < ncol; c += 1) {
       const cellWords = cells[c].filter((w) => w.top >= y0 && w.top < y1);
       const lines = buildWordLines(cellWords, ' ');
+      // P3 말소 판정이 줄마다 그 줄이 속한 쪽의 선분·래스터를 찾을 수 있게 쪽 번호를 남긴다.
+      for (const line of lines) line.page = zone.page;
       entry.lines[c] = lines;
       if (lines.length) entry.cols[c] = lines.map((line) => line.text).join(' ');
     }
