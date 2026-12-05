@@ -207,5 +207,7 @@ export async function writeWorkbook(templateBuf, sheetGroup, mapping) {
   workbook.lastModifiedBy = 'registry-rights-analyzer';
 
   const output = await workbook.xlsx.writeBuffer();
-  return Buffer.from(output);
+  // 브라우저에는 Node Buffer 가 없다. ExcelJS 는 Node 에서 Buffer, 브라우저에서
+  // ArrayBuffer 를 돌려주므로 항상 일반 Uint8Array 로 맞춘다.
+  return new Uint8Array(output);
 }

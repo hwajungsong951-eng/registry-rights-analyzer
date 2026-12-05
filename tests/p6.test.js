@@ -200,3 +200,10 @@ test('열 삽입 뒤에도 열 너비·숨김 열이 함께 이동한다', async
   near(ws.getColumn('M').width, mapping.template.columnWidths.M, 'M 열 너비');
   assert.equal(colName(15 + 3), 'R');
 });
+
+test('writeWorkbook 은 브라우저에서도 쓸 수 있는 일반 Uint8Array 를 돌려준다', async () => {
+  // 회사 PC 브라우저에는 Node Buffer 가 없다. Buffer 로 돌려주면 ZIP 에 xlsx 가
+  // 빠지고 리포트만 남는다.
+  const out = await writeWorkbook(templateBuf, expectedGroups[0], mapping);
+  assert.equal(out.constructor, Uint8Array);
+});
