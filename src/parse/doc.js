@@ -14,7 +14,11 @@ export function parseDoc(pageModels, zones) {
     const pages = Array.isArray(pageModels) ? pageModels : pageModels && pageModels.pages;
     if (!Array.isArray(pages) || pages.length === 0) throw new Error('PageModel.pages 가 비었습니다.');
 
-    const meta = extractMeta(pages);
+    const meta = {
+      ...extractMeta(pages),
+      producer: !Array.isArray(pageModels) && pageModels ? pageModels.producer || null : null,
+      file: !Array.isArray(pageModels) && pageModels ? pageModels.file || null : null,
+    };
     const firstText = buildWordLines(pages[0].words || [], ' ')
       .map((line) => line.text)
       .join('\n');

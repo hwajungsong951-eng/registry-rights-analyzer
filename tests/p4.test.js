@@ -184,6 +184,97 @@ test('표제부는 말소선 없는 마지막 행을 현재 값으로 쓴다(F07
   assert.deepEqual(f08doc.properties[0].title_struck, ['1']);
 });
 
+test('집합건물 표제부(1동·전유·대지권)도 말소선 없는 마지막 행을 현재 값으로 쓴다', async () => {
+  const name = 'F03_집합건물_가등기말소.pdf';
+  const { parsed } = await getParsed(name);
+  const sections = clone(parsed.sections);
+
+  sections['표제부|1동의건물의표시'].push({
+    no: '2',
+    page: 1,
+    cols: {
+      0: '2',
+      1: '2026년1월1일',
+      2: '가상도 시험시 견본구 모의동 501 테스트아파트 제102동 [도로명주소] 가상도 시험시 견본로 10',
+      3: '철근콘크리트구조 (철근)콘크리트지붕 12층 공동주택(아파트) 1층 310㎡ 2층 410㎡',
+      4: '변경',
+    },
+    lines: {},
+  });
+  sections['표제부|전유부분의건물의표시'].push({
+    no: '2',
+    page: 1,
+    cols: { 0: '2', 1: '2026년1월1일', 2: '제6층 제601호', 3: '철근콘크리트구조 100.5㎡' },
+    lines: {},
+  });
+  sections['표제부|대지권의표시'].push({
+    no: '2',
+    page: 1,
+    cols: { 0: '2', 1: '1 소유권대지권', 2: '20000분의 50', 3: '2026년1월1일 변경' },
+    lines: {},
+  });
+
+  const doc = analyzeDoc(withSections(parsed, sections), await getContext(name));
+  const property = doc.properties[0];
+
+  assert.equal(property.address, '가상도 시험시 견본구 모의동 501 테스트아파트 제102동 제6층 제601호');
+  assert.equal(property.structure, '철근콘크리트구조');
+  assert.equal(property.area, 100.5);
+  assert.equal(property.bldg_structure, '철근콘크리트구조 (철근)콘크리트지붕 12층 공동주택(아파트)');
+  assert.equal(property.site_right, '20000분의 50');
+});
+
+test('채무자 변경 부기는 W24 + 검토 note 를 남긴다', () => {
+  const result = buildMortgages([
+    {
+      no: '1',
+      purpose: '근저당권설정',
+      recv: '2026년2월2일 제100호',
+      cause: '',
+      party:
+        '채권최고액 금100,000,000원 채무자 가상일 가상도 시험시 예시로 1 근저당권자 가상은행A 990000-0000011 가상도 시험시 중앙로 1',
+      struck: false,
+      linked: false,
+    },
+    {
+      no: '1-1',
+      purpose: '1번근저당권변경',
+      recv: '2026년5월1일 제200호',
+      cause: '채무자변경',
+      party: '채무자 가상이 가상도 시험시 예시로 2',
+      struck: false,
+      linked: false,
+    },
+  ]);
+
+  assert.deepEqual(result.mortgages[0].notes, ['채무자 변경(부기 1-1) 검토']);
+  assert.equal(result.mortgages[0].review, true);
+  assert.ok(result.warnings.has('W24'));
+  assert.equal(result.review, true);
+});
+
+test('비평가 지목 9종도 properties·소유자·근저당에 그대로 두고 W18 정보만 붙인다', async () => {
+  const name = 'F01_토지_벡터말소.pdf';
+  const { parsed } = await getParsed(name);
+  const ctx = await getContext(name);
+  const base = analyzeDoc(parsed, ctx);
+  assert.ok(!base.warnings.includes('W18'));
+
+  const categories = ['도로', '하천', '구거', '제방', '유지', '철도용지', '수도용지', '묘지'];
+  for (const category of categories) {
+    const sections = clone(parsed.sections);
+    sections['표제부|토지의표시'].find((entry) => entry.no === '2').cols[3] = category;
+    const doc = analyzeDoc(withSections(parsed, sections), ctx);
+
+    assert.equal(doc.properties.length, 1, category);
+    assert.equal(doc.properties[0].category, category);
+    assert.equal(doc.properties[0].area, 826);
+    assert.deepEqual(doc.owner_auto, base.owner_auto, category);
+    assert.deepEqual(doc.mortgages_valid, base.mortgages_valid, category);
+    assert.ok(doc.warnings.includes('W18'), category);
+  }
+});
+
 test('최고액 변경이 여러 번이면 마지막 금액과 변경 이력을 순서대로 남긴다', async () => {
   const rows = [
     {
@@ -349,8 +440,10 @@ test('퍼지 ③: 채권최고액 변경 금액을 읽지 못하면 예외 없�
   const annex = sections['을구|'].find((entry) => entry.no === '3-1');
   annex.cols[4] = '채권최고액';
   const doc = analyzeDoc(withSections(parsed, sections), await getContext(name));
+  const mortgage = doc.mortgages_valid.find((item) => item.no === '3');
 
   assert.equal(doc.needsReview, true);
-  assert.equal(doc.mortgages_valid.find((item) => item.no === '3').review, true);
+  assert.equal(mortgage.review, true);
+  assert.deepEqual(mortgage.notes, ['최고액변경 판독 실패 (부기 3-1)']);
   assert.ok(doc.warnings.includes('W16'));
 });

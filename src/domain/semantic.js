@@ -9,8 +9,18 @@ const collapse = (text) => (text || '').replace(/\s+/g, ' ').trim();
 const CORPORATE_PREFIXES = ['주식회사', '농업회사법인', '유한회사'];
 const OWNER_ROLES = ['소유자', '공유자'];
 
-// TODO(확인 필요): 비평가 지목의 정확한 목록. 문서에는 "도로·하천·구거 등"만 있다.
-const NON_EVALUABLE_CATEGORY = new Set(['도로', '하천', '구거', '제방', '유지', '철도용지', '공원', '광장', '종교용지']);
+// 비평가 지목(가치평가 비대상) — W18 정보 표시만 하고 행·소유자·근저당은 그대로 낸다.
+// 목록은 여기 한 곳에만 둔다. (AGENTS.md D-9)
+export const NON_EVALUABLE_CATEGORIES = new Set([
+  '도로',
+  '하천',
+  '구거',
+  '제방',
+  '유지',
+  '철도용지',
+  '수도용지',
+  '묘지',
+]);
 
 /** 원 단위 정수 금액. ① 아라비아 숫자 ② 한글 숫자(참조 kor_amount). */
 export function korAmount(text) {
@@ -178,7 +188,8 @@ export function buildMortgages(rows) {
       const next = korAmount(t);
       warnings.add('W16');
       if (next.amount == null) {
-        // TODO(확인 필요): 변경 후 금액을 읽지 못한 경우의 notes 문구. 임의 확정하지 않고 검토로 넘긴다.
+        // TODO(확인 필요): 실제 등기부에서 금액 표기가 더 복잡할 수 있다. 판독 실패는 notes 에 남기고 검토로 넘긴다.
+        record.notes.push(`최고액변경 판독 실패 (부기 ${row.no})`);
         record.review = true;
         review = true;
         continue;
@@ -187,6 +198,7 @@ export function buildMortgages(rows) {
       record.amount = next.amount;
     } else if (purpose.includes('근저당권변경') && t.includes('채무자')) {
       record.notes.push(`채무자 변경(부기 ${row.no}) 검토`);
+      warnings.add('W24');
       record.review = true;
       review = true;
     } else if (purpose.includes('일부이전')) {
@@ -244,6 +256,13 @@ function publicMortgage(mortgage) {
   if (mortgage.partial_transfer !== undefined) out.partial_transfer = mortgage.partial_transfer;
   if (mortgage.review) out.review = true;
   return out;
+}
+
+/** 표제부 하위 표에서 말소선 없는 마지막 행(현재 값). */
+function lastUnstruck(sections, key, context) {
+  const entries = sections[key] || [];
+  const valid = entries.filter((entry) => !judgeEntry(entry, context).struck);
+  return valid.length ? valid[valid.length - 1] : null;
 }
 
 /**
@@ -399,7 +418,7 @@ export function analyzeDoc(parsed, context) {
       // TODO(확인 필요): 표제부 유효 행이 하나도 없을 때의 대체 값. 임의 확정하지 않는다.
       review = true;
     }
-    if (properties[0] && NON_EVALUABLE_CATEGORY.has(nosp(properties[0].category))) warnings.add('W18');
+    if (properties[0] && NON_EVALUABLE_CATEGORIES.has(nosp(properties[0].category))) warnings.add('W18');
   } else if (meta.type === '건물') {
     const valid = titleRows.filter((row) => !row.struck);
     const chosen = valid[valid.length - 1];
@@ -418,9 +437,9 @@ export function analyzeDoc(parsed, context) {
       review = true;
     }
   } else if (meta.type === '집합건물') {
-    const building = (sections['표제부|1동의건물의표시'] || [])[0];
-    const unit = (sections['표제부|전유부분의건물의표시'] || [])[0];
-    const site = (sections['표제부|대지권의표시'] || [])[0];
+    const building = lastUnstruck(sections, '표제부|1동의건물의표시', context);
+    const unit = lastUnstruck(sections, '표제부|전유부분의건물의표시', context);
+    const site = lastUnstruck(sections, '표제부|대지권의표시', context);
     if (building && unit && site) {
       const bc = building.cols || {};
       const uc = unit.cols || {};
@@ -483,6 +502,8 @@ export function analyzeDoc(parsed, context) {
   const grade = needsReview ? 'NEEDS_REVIEW' : warningList.length ? 'OK_WITH_WARNINGS' : 'OK';
 
   return {
+    file: meta.file ?? null,
+    producer: meta.producer ?? null,
     type: meta.type ?? null,
     title_line: meta.title_line ?? null,
     view_dates: meta.view_dates || [],
