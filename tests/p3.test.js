@@ -250,6 +250,32 @@ test('요약면과 파생 유효 집합이 어긋나면 W19 + NEEDS_REVIEW (자�
   assert.equal(result.rows.find((row) => row.sec === '을구' && row.no === '4').struck, false);
 });
 
+test('근저당권변경 요약면 예외는 등기원인이 상호변경·본점이전·주소변경·표시변경일 때만', async () => {
+  const name = 'F01_토지_벡터말소.pdf';
+  const { parsed } = await getParsed(name);
+  const ctx = await getContext(name);
+
+  // 3-1(근저당권변경)을 요약면에서 빼고 등기원인만 바꿔 본다.
+  const withCause = (cause) => {
+    const sections = cloneSections(parsed.sections);
+    sections['을구|'].find((entry) => entry.no === '3-1').cols[3] = `2026년6월19일 ${cause}`;
+    sections['요약|2'] = sections['요약|2'].filter((entry) => entry.no !== '3-1');
+    return sections;
+  };
+
+  for (const cause of ['상호변경', '본점이전', '주소변경', '등기명의인표시변경']) {
+    const result = crossCheck(withCause(cause), ctx);
+    assert.ok(!result.warnings.includes('W19'), `${cause}: 예외로 인정`);
+    assert.equal(result.needsReview, false, `${cause}: NEEDS_REVIEW 아님`);
+  }
+
+  for (const cause of ['채권최고액변경', '채무자변경', '변경계약']) {
+    const result = crossCheck(withCause(cause), ctx);
+    assert.ok(result.warnings.includes('W19'), `${cause}: 예외 아님`);
+    assert.equal(result.needsReview, true, `${cause}: NEEDS_REVIEW`);
+  }
+});
+
 test('buildStrikeAudit 은 crossCheck 와 같은 골든 배열을 돌려준다', async () => {
   const name = 'F01_토지_벡터말소.pdf';
   const { parsed } = await getParsed(name);

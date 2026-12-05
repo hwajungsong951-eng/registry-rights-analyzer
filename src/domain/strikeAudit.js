@@ -5,9 +5,11 @@ import { judgeEntry } from './strike.js';
 const nosp = (text) => (text || '').replace(/\s+/g, '');
 const SECTIONS = ['갑구', '을구'];
 
-// 요약면이 생략하는 부기(표시·주소·상호·명칭·본점 변경). F07 을구 1-1 처럼 근저당권변경 부기도
-// 요약면에 다시 적지 않는 경우가 있어 변경 부기를 허용한다. (P3.md 문구와 차이 → 보고)
-const ALLOWED_OMISSION = /(표시변경|주소변경|상호변경|본점이전|근저당권변경)/;
+// 요약면이 생략하는 부기. 표시변경류는 그대로 허용하되, 근저당권변경은 등기원인이
+// 상호·본점·주소·명칭 표시변경일 때만 허용한다(채권최고액·채무자 변경은 예외 아님).
+const DISPLAY_CHANGE = /표시변경/;
+const MORTGAGE_CHANGE = /근저당권변경/;
+const ALLOWED_CAUSE = /(상호변경|본점이전|주소변경|등기명의인표시변경)/;
 
 function entriesOf(sections, section) {
   return sections[`${section}|`] || [];
@@ -43,12 +45,20 @@ function auditSection(sections, section, context) {
       sec: section,
       no: entry.no,
       purpose: purposeOf(entry),
+      cause: nosp(entry.cols && entry.cols[3]),
       struck: judged.struck,
       linked: linked.has(entry.no),
       partial: judged.partial,
       judged,
     };
   });
+}
+
+/** 요약면 생략이 허용되는 부기인지. 근저당권변경은 등기원인을 함께 본다. */
+function isAllowedOmission(row) {
+  if (!row || !row.no || !row.no.includes('-')) return false;
+  if (DISPLAY_CHANGE.test(row.purpose)) return true;
+  return MORTGAGE_CHANGE.test(row.purpose) && ALLOWED_CAUSE.test(row.cause || '');
 }
 
 /** strike_audit 골든과 같은 [구, 순위번호, struck, linked, partial] 배열. */
@@ -138,10 +148,7 @@ export function crossCheck(sections, context) {
     const missing = [...summarySet].filter((no) => !derived.has(no));
     if (extras.length) derivedExtra[section] = extras;
 
-    const unexpected = extras.filter((no) => {
-      const row = rowByNo.get(no);
-      return !(row && row.no.includes('-') && ALLOWED_OMISSION.test(row.purpose));
-    });
+    const unexpected = extras.filter((no) => !isAllowedOmission(rowByNo.get(no)));
     if (unexpected.length || missing.length) {
       warnings.add('W19');
       needsReview = true;
