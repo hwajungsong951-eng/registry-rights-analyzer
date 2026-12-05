@@ -583,7 +583,8 @@ export async function runBatch(files, options = {}) {
       for (const row of sheet.building || []) {
         const info = buildingYears.get(keyOf(row.src));
         if (!info) continue;
-        if (info.year) row.builtYear = Number(info.year);
+        if (info.yearMonth) row.builtYearMonth = info.yearMonth;
+        else if (info.year) row.builtYear = Number(info.year);
         if (info.note && row.first) row.remark = appendRemark(row.remark, info.note);
       }
     }

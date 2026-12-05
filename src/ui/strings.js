@@ -27,7 +27,7 @@ export const strings = {
   bldregConfirm: '이 지번이 공공 API 서버로 전송됩니다. 계속할까요?',
   bldregKeyRequired: '건축물대장 API를 쓰려면 인증키를 입력하세요.',
   bldregSkipped: '건축년도 API를 호출하지 않고 계속합니다.',
-  bldregBasis: '사용승인일 기준',
+  bldregBasis: '사용승인일(연·월) 기준',
   bldregError: '건축물대장 조회 실패(네트워크/키) — D열은 공란으로 두고 계속합니다.',
 
   // P7 일괄 처리·리포트

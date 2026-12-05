@@ -20,6 +20,7 @@ import {
   AUTH_ERROR_MESSAGE,
   BLDREG_BASE_URL,
   buildBrTitleUrl,
+  extractUseYearMonth,
   fetchBrTitle,
   parseBrTitle,
   resolveBuildingYears,
@@ -62,28 +63,42 @@ test('모의 응답 5종: 단건·복수(동명 일치)·useAprDay 없음·결�
   const single = parseBrTitle(fixture('title_single.json'), {});
   assert.equal(single.ok, true);
   assert.equal(single.year, '2026');
+  assert.equal(single.yearMonth, '2026.02');
 
   const multi = parseBrTitle(fixture('title_multi_dong.json'), { dongNm: '가동' });
   assert.equal(multi.year, '2026');
+  assert.equal(multi.yearMonth, '2026.02');
   assert.equal(multi.items.length, 2);
 
   const noMatch = parseBrTitle(fixture('title_multi_dong.json'), { dongNm: '다동' });
   assert.equal(noMatch.year, null);
+  assert.equal(noMatch.yearMonth, null);
   assert.equal(noMatch.note, '건축년도 확인 필요');
 
   const noUse = parseBrTitle(fixture('title_no_useAprDay.json'), {});
   assert.equal(noUse.year, null);
+  assert.equal(noUse.yearMonth, null);
   assert.equal(noUse.note, '건축년도 확인 필요');
 
   const empty = parseBrTitle(fixture('title_empty.json'), {});
   assert.equal(empty.year, null);
+  assert.equal(empty.yearMonth, null);
   assert.equal(empty.note, '건축년도 확인 필요');
 
   const keyError = parseBrTitle(fixture('error_key.json'), {});
   assert.equal(keyError.ok, false);
   assert.equal(keyError.authError, true);
   assert.equal(keyError.year, null);
+  assert.equal(keyError.yearMonth, null);
   assert.equal(keyError.error, AUTH_ERROR_MESSAGE);
+});
+
+test('사용승인일 연·월: YYYY.MM, 월 없음/00이면 연도만', () => {
+  assert.equal(extractUseYearMonth('20260210'), '2026.02');
+  assert.equal(extractUseYearMonth('20191231'), '2019.12');
+  assert.equal(extractUseYearMonth('20260000'), '2026');
+  assert.equal(extractUseYearMonth('2026'), '2026');
+  assert.equal(extractUseYearMonth(''), '');
 });
 
 test('XML 응답도 최소 파서로 useAprDay 를 읽는다', () => {
@@ -93,6 +108,7 @@ test('XML 응답도 최소 파서로 useAprDay 를 읽는다', () => {
   const parsed = parseBrTitle(xml, { dongNm: '가동' });
   assert.equal(parsed.ok, true);
   assert.equal(parsed.year, '2025');
+  assert.equal(parsed.yearMonth, '2025.01');
 });
 
 test('요청 URL: 5+5 코드·산/부번 0패딩·_type=json, 인증키는 % 포함 시 재인코딩하지 않음', () => {
@@ -142,7 +158,9 @@ test('resolveBuildingYears: 코드 매칭 실패 W23, 단건/복수 동명, 동�
 
   const resolved = await resolveBuildingYears(docs, { serviceKey: 'test-key', fetchImpl });
   assert.equal(resolved.results.get('A').year, '2026');
+  assert.equal(resolved.results.get('A').yearMonth, '2026.02');
   assert.equal(resolved.results.get('B').year, '2026');
+  assert.equal(resolved.results.get('B').yearMonth, '2026.02');
   assert.equal(resolved.results.get('C').warning, 'W23');
   assert.equal(resolved.results.get('C').reason, 'ri_required');
   assert.ok(maxActive <= 3, `동시 호출 ${maxActive} > 3`);
@@ -219,7 +237,17 @@ test('건축년도 활성 + 지번 매칭 실패 → W23, D 공란, 비고, API 
   assert.match(String(ws.getCell('R18').value || ''), /건축년도 확인 필요/);
 });
 
-test('D열: builtYear 가 있으면 건물 첫 행에 숫자 연도를 쓴다', async () => {
+test('D열: builtYearMonth 가 있으면 건물 첫 행에 연·월(YYYY.MM)을 쓴다', async () => {
+  const groups = JSON.parse(fs.readFileSync(path.join(root, 'fixtures', 'groups', 'expected_groups.json'), 'utf8'));
+  const group = JSON.parse(JSON.stringify(groups[1]));
+  group.building[0].builtYearMonth = '2026.02';
+  const buffer = await writeWorkbook(templateBuf, group, mapping);
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(buffer);
+  assert.equal(wb.getWorksheet('양식').getCell('D18').value, '2026.02');
+});
+
+test('D열: builtYearMonth 가 없으면 기존 builtYear(연도)로 폴백한다', async () => {
   const groups = JSON.parse(fs.readFileSync(path.join(root, 'fixtures', 'groups', 'expected_groups.json'), 'utf8'));
   const group = JSON.parse(JSON.stringify(groups[1]));
   group.building[0].builtYear = 2026;

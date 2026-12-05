@@ -18,6 +18,18 @@ export function extractUseYear(useAprDay) {
   return match ? match[1] : '';
 }
 
+/**
+ * 사용승인일(YYYYMMDD) → `YYYY.MM` 문자열. 월이 없거나 00이면 연도만.
+ * D열은 연도·월을 함께 표시한다.
+ */
+export function extractUseYearMonth(useAprDay) {
+  const match = /^(\d{4})(\d{2})?/.exec(safe(useAprDay).trim());
+  if (!match) return '';
+  const month = match[2];
+  if (!month || month === '00') return match[1];
+  return `${match[1]}.${month}`;
+}
+
 function asArray(value) {
   if (value == null) return [];
   if (Array.isArray(value)) return value;
@@ -133,6 +145,7 @@ export function parseBrTitle(payload, options = {}) {
         items: [],
         item: null,
         year: null,
+        yearMonth: null,
         note: NOTE,
         authError: true,
         error: AUTH_ERROR_MESSAGE,
@@ -149,6 +162,7 @@ export function parseBrTitle(payload, options = {}) {
     }
 
     const year = selected ? extractUseYear(selected.useAprDay) : '';
+    const yearMonth = selected ? extractUseYearMonth(selected.useAprDay) : '';
     return {
       ok: true,
       resultCode,
@@ -156,6 +170,7 @@ export function parseBrTitle(payload, options = {}) {
       items,
       item: selected,
       year: year || null,
+      yearMonth: yearMonth || null,
       note: year ? null : NOTE,
       authError: false,
       error: null,
@@ -168,6 +183,7 @@ export function parseBrTitle(payload, options = {}) {
       items: [],
       item: null,
       year: null,
+      yearMonth: null,
       note: NOTE,
       authError: false,
       error: '건축물대장 응답을 해석하지 못했습니다.',
@@ -313,9 +329,10 @@ export async function resolveBuildingYears(docs, options = {}) {
     results.set(
       request.file,
       parsed.year
-        ? { year: parsed.year, note: null, warning: null }
+        ? { year: parsed.year, yearMonth: parsed.yearMonth || parsed.year, note: null, warning: null }
         : {
             year: null,
+            yearMonth: null,
             note: NOTE,
             warning: null,
             error: parsed.error || null,
