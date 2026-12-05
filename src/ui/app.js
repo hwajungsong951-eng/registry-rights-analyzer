@@ -23,6 +23,13 @@ function showError(el, error) {
   el.textContent = strings.errorPrefix + (error && error.message ? error.message : String(error));
 }
 
+function formatFileSize(bytes) {
+  const value = Number(bytes) || 0;
+  if (value >= 1024 * 1024) return `${(value / 1024 / 1024).toFixed(1)} MB`;
+  if (value >= 1024) return `${Math.round(value / 1024)} KB`;
+  return `${value} B`;
+}
+
 function renderSheetNames(container, names, sourceLabel) {
   container.replaceChildren();
   const label = document.createElement('div');
@@ -42,6 +49,7 @@ export function initApp(doc = document) {
 
   const pdfInput = doc.getElementById('pdf-input');
   const pdfStatus = doc.getElementById('pdf-status');
+  const pdfList = doc.getElementById('pdf-list');
   const pdfDrop = doc.getElementById('pdf-drop');
   const xlsxInput = doc.getElementById('xlsx-input');
   const xlsxDefaultButton = doc.getElementById('xlsx-default');
@@ -83,6 +91,27 @@ export function initApp(doc = document) {
     vworldDomain: 'localhost',
     warnMonths: 3,
     coOwnerAssign: 'set',
+  };
+
+  // 선택·드롭한 PDF 이름을 그대로 보여 준다. 여러 개일 때 무엇을 넣었는지 확인용.
+  const renderPdfList = () => {
+    if (!pdfList) return;
+    pdfList.replaceChildren();
+    if (!state.files.length) {
+      pdfList.hidden = true;
+      return;
+    }
+    pdfList.hidden = false;
+    state.files.forEach((selected, index) => {
+      const row = document.createElement('div');
+      row.className = 'file-item';
+      row.textContent = `${index + 1}. ${selected.name}`;
+      const size = document.createElement('span');
+      size.className = 'file-size';
+      size.textContent = ` · ${formatFileSize(selected.size)}`;
+      row.append(size);
+      pdfList.append(row);
+    });
   };
 
   const render = () => {
@@ -203,6 +232,7 @@ export function initApp(doc = document) {
           ? `${state.files.length}개 PDF 선택됨`
           : strings.pdfIdle;
       }
+      renderPdfList();
     });
   }
 
@@ -214,6 +244,7 @@ export function initApp(doc = document) {
         ? `${state.files.length}개 PDF 선택됨`
         : strings.pdfIdle;
     }
+    renderPdfList();
   };
   if (pdfDrop) {
     pdfDrop.addEventListener('dragover', (event) => {
