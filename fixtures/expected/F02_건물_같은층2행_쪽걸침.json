@@ -1,0 +1,95 @@
+{
+ "type": "건물",
+ "title_line": "[건물] 가상도 시험군 시험읍 샘플리 77-1 가동",
+ "view_dates": [
+  "2026.11.28."
+ ],
+ "producer": null,
+ "pages": null,
+ "owner_auto": [
+  {
+   "name": "가상이",
+   "id": "040506-*******",
+   "role": "소유자",
+   "share": null,
+   "current_name": "가상이",
+   "is_corp": false
+  }
+ ],
+ "owner_summary": [
+  {
+   "name": "가상이",
+   "role": "소유자",
+   "id": "040506-*******",
+   "share": "단독소유",
+   "addr": "가상도 시험군 시험읍 시험로 15",
+   "rank": "1"
+  }
+ ],
+ "properties": [
+  {
+   "kind": "building",
+   "address": "가상도 시험군 시험읍 샘플리 77-1 가동",
+   "structure": "철골구조 판넬지붕 우사",
+   "floors": [
+    [
+     "1층",
+     100.0
+    ],
+    [
+     "1층",
+     25.5
+    ],
+    [
+     "2층",
+     80.0
+    ]
+   ]
+  }
+ ],
+ "mortgages_valid": [
+  {
+   "no": "1",
+   "settle": "2026-02-20",
+   "amount": 130000000,
+   "debtor": "가상이",
+   "debtor_current": "가상이",
+   "creditor": "테스트농업협동조합",
+   "creditor_id": "990000-0000002",
+   "list_no": null,
+   "notes": [],
+   "creditor_history": []
+  }
+ ],
+ "excluded": [],
+ "gap_limits": [],
+ "strike_audit": [
+  [
+   "갑구",
+   "1",
+   false,
+   false,
+   false
+  ],
+  [
+   "을구",
+   "1",
+   false,
+   false,
+   false
+  ]
+ ],
+ "summary_sets": {
+  "1": [],
+  "2": [
+   "1"
+  ]
+ },
+ "derived_extra_not_in_summary": {},
+ "lists": {},
+ "name_changes": {},
+ "warnings": [],
+ "note": "같은 층(1층) 면적 2줄 → 행 2개 / 을구 1번 항목이 쪽 경계에서 갈라짐(2쪽 이어짐) / 공동담보 문구형(목록 번호 없음)",
+ "gap_limit_purposes": [],
+ "file": "F02_건물_같은층2행_쪽걸침.pdf"
+}

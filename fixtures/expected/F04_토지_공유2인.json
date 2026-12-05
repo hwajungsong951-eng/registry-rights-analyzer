@@ -1,0 +1,103 @@
+{
+ "type": "토지",
+ "title_line": "[토지] 가상도 시험시 연습면 연습리 45-2",
+ "view_dates": [
+  "2026.11.22."
+ ],
+ "producer": null,
+ "pages": null,
+ "owner_auto": [
+  {
+   "name": "가상일",
+   "id": "010203-*******",
+   "role": "공유자",
+   "share": "1/2",
+   "current_name": "가상일",
+   "is_corp": false
+  },
+  {
+   "name": "가상사",
+   "id": "091011-*******",
+   "role": "공유자",
+   "share": "1/2",
+   "current_name": "가상사",
+   "is_corp": false
+  }
+ ],
+ "owner_summary": [
+  {
+   "name": "가상일",
+   "role": "공유자",
+   "id": "010203-*******",
+   "share": "2분의 1",
+   "addr": "가상도 시험시 예시로 1",
+   "rank": "1"
+  },
+  {
+   "name": "가상사",
+   "role": "공유자",
+   "id": "091011-*******",
+   "share": "2분의 1",
+   "addr": "가상도 시험시 예시로 2",
+   "rank": "1"
+  }
+ ],
+ "properties": [
+  {
+   "kind": "land",
+   "address": "가상도 시험시 연습면 연습리 45-2",
+   "category": "전",
+   "area": 1500.0,
+   "title_no": "1",
+   "title_rows": 1,
+   "title_struck": []
+  }
+ ],
+ "mortgages_valid": [
+  {
+   "no": "1",
+   "settle": "2026-06-02",
+   "amount": 150000000,
+   "debtor": "가상일",
+   "debtor_current": "가상일",
+   "creditor": "주식회사테스트은행",
+   "creditor_id": "990000-0000001",
+   "list_no": null,
+   "notes": [],
+   "creditor_history": []
+  }
+ ],
+ "excluded": [],
+ "gap_limits": [],
+ "strike_audit": [
+  [
+   "갑구",
+   "1",
+   false,
+   false,
+   false
+  ],
+  [
+   "을구",
+   "1",
+   false,
+   false,
+   false
+  ]
+ ],
+ "summary_sets": {
+  "1": [],
+  "2": [
+   "1"
+  ]
+ },
+ "derived_extra_not_in_summary": {},
+ "lists": {},
+ "name_changes": {},
+ "warnings": [
+  "W21"
+ ],
+ "note": "공유 소유 2인(공유자 지분 2분의 1씩) → 시트 소유자 칸 `가상일(1/2), 가상사(1/2)`. 기본 coOwnerAssign=set: 같은 소유자 집합만 한 시트, 단독 소유 시트(가상일)와는 합치지 않고 W21",
+ "gap_limit_purposes": [],
+ "file": "F04_토지_공유2인.pdf"
+}

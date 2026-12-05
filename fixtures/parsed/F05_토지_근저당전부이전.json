@@ -1,0 +1,175 @@
+{
+ "file": "F05_토지_근저당전부이전.pdf",
+ "type": "토지",
+ "pages": 3,
+ "producer": "iros-fixture",
+ "view_dates": [
+  "2026.11.25."
+ ],
+ "owner_summary": [
+  {
+   "name": "가상삼",
+   "role": "소유자",
+   "id": "070809-*******",
+   "share": "단독소유",
+   "addr": "가상도 샘플군 예시면 가공로 3",
+   "rank": "1"
+  }
+ ],
+ "owner_gap": {
+  "no": "1",
+  "purpose": "소유권이전",
+  "parties": [
+   {
+    "role": "소유자",
+    "name": "가상삼",
+    "id": "070809-*******",
+    "addr": "가상도 샘플군 예시면 가공로 3",
+    "share": null
+   }
+  ],
+  "raw": "소유자 가상삼 070809-******* 가상도 샘플군 예시면 가공로 3"
+ },
+ "owner_auto": [
+  {
+   "name": "가상삼",
+   "id": "070809-*******",
+   "role": "소유자",
+   "share": null,
+   "current_name": "가상삼",
+   "is_corp": false
+  }
+ ],
+ "properties": [
+  {
+   "kind": "land",
+   "address": "가상도 샘플군 예시면 가공리 8",
+   "category": "대",
+   "area": 700.0,
+   "title_no": "1",
+   "title_rows": 1,
+   "title_struck": []
+  }
+ ],
+ "mortgages_all": [
+  {
+   "no": "1",
+   "settle": "2026-02-02",
+   "amount": 500000000,
+   "amount_kind": "digit",
+   "debtor": "가상삼",
+   "creditor": "주식회사테스트캐피탈",
+   "creditor_id": "990000-0000004",
+   "list_no": "2026-200",
+   "struck": false,
+   "linked": false,
+   "notes": [
+    "근저당권 전부이전(부기 1-1): 현재 채권자 반영"
+   ],
+   "creditor_history": [
+    {
+     "creditor": "주식회사테스트은행",
+     "creditor_id": "990000-0000001",
+     "transfer_no": "1-1",
+     "transfer_date": "2026-08-20"
+    }
+   ],
+   "debtor_current": "가상삼"
+  }
+ ],
+ "mortgages_valid": [
+  {
+   "no": "1",
+   "settle": "2026-02-02",
+   "amount": 500000000,
+   "amount_kind": "digit",
+   "debtor": "가상삼",
+   "creditor": "주식회사테스트캐피탈",
+   "creditor_id": "990000-0000004",
+   "list_no": "2026-200",
+   "struck": false,
+   "linked": false,
+   "notes": [
+    "근저당권 전부이전(부기 1-1): 현재 채권자 반영"
+   ],
+   "creditor_history": [
+    {
+     "creditor": "주식회사테스트은행",
+     "creditor_id": "990000-0000001",
+     "transfer_no": "1-1",
+     "transfer_date": "2026-08-20"
+    }
+   ],
+   "debtor_current": "가상삼"
+  }
+ ],
+ "mortgage_log_excluded": [],
+ "gap_limits": [],
+ "derived_valid": {
+  "갑구": [],
+  "을구": [
+   "1",
+   "1-1"
+  ]
+ },
+ "summary_sets": {
+  "1": [],
+  "2": [
+   "1",
+   "1-1"
+  ]
+ },
+ "strike_audit": [
+  {
+   "sec": "갑구",
+   "no": "1",
+   "purpose": "소유권이전",
+   "struck": false,
+   "linked": false,
+   "partial": false,
+   "match": true
+  },
+  {
+   "sec": "을구",
+   "no": "1",
+   "purpose": "근저당권설정",
+   "struck": false,
+   "linked": false,
+   "partial": true,
+   "match": true
+  },
+  {
+   "sec": "을구",
+   "no": "1-1",
+   "purpose": "1번근저당권이전",
+   "struck": false,
+   "linked": false,
+   "partial": false,
+   "match": true
+  }
+ ],
+ "name_changes": {},
+ "owner_in_mortgage_debtors": [
+  "가상삼"
+ ],
+ "view_age_days": 10,
+ "view_warn_3m": false,
+ "title_line": "[토지] 가상도 샘플군 예시면 가공리 8",
+ "lists": {
+  "2026-200": {
+   "rows": 2,
+   "active": 2,
+   "match": [
+    [
+     "1",
+     "유효"
+    ]
+   ],
+   "active_texts": [
+    "[토지]가상도샘플군예시면가공리8",
+    "[건물]가상도샘플군예시면가공리8에이동"
+   ]
+  }
+ },
+ "gap_limit_purposes": []
+}

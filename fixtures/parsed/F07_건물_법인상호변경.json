@@ -1,0 +1,192 @@
+{
+ "file": "F07_건물_법인상호변경.pdf",
+ "type": "건물",
+ "pages": 3,
+ "producer": "iros-fixture",
+ "view_dates": [
+  "2026.11.30."
+ ],
+ "owner_summary": [
+  {
+   "name": "주식회사테스트푸즈",
+   "role": "소유자",
+   "id": "990000-0000100",
+   "share": "단독소유",
+   "addr": "가상도 모의군 모의읍 허구로 2",
+   "rank": "1"
+  }
+ ],
+ "owner_gap": {
+  "no": "1",
+  "purpose": "소유권보존",
+  "parties": [
+   {
+    "role": "소유자",
+    "name": "주식회사테스트푸드",
+    "id": "990000-0000100",
+    "addr": "가상도 모의군 모의읍 허구로 1",
+    "share": null
+   }
+  ],
+  "raw": "소유자 주식회사테스트푸드 990000-0000100 가상도 모의군 모의읍 허구로 1"
+ },
+ "owner_auto": [
+  {
+   "name": "주식회사테스트푸드",
+   "id": "990000-0000100",
+   "role": "소유자",
+   "share": null,
+   "current_name": "주식회사테스트푸즈",
+   "is_corp": true
+  }
+ ],
+ "properties": [
+  {
+   "kind": "building",
+   "address": "가상도 모의군 모의읍 허구리 31, 31-2, 32 비동",
+   "structure": "일반철골구조 판넬지붕 제1종 근린생활시설 단층 소매점",
+   "floors": [
+    [
+     "단층",
+     912.6
+    ]
+   ]
+  }
+ ],
+ "mortgages_all": [
+  {
+   "no": "1",
+   "settle": "2025-11-20",
+   "amount": 300000000,
+   "amount_kind": "digit",
+   "debtor": "주식회사테스트푸드",
+   "creditor": "주식회사테스트은행",
+   "creditor_id": "990000-0000001",
+   "list_no": "2025-300",
+   "struck": false,
+   "linked": false,
+   "notes": [],
+   "debtor_current": "주식회사테스트푸즈"
+  }
+ ],
+ "mortgages_valid": [
+  {
+   "no": "1",
+   "settle": "2025-11-20",
+   "amount": 300000000,
+   "amount_kind": "digit",
+   "debtor": "주식회사테스트푸드",
+   "creditor": "주식회사테스트은행",
+   "creditor_id": "990000-0000001",
+   "list_no": "2025-300",
+   "struck": false,
+   "linked": false,
+   "notes": [],
+   "debtor_current": "주식회사테스트푸즈"
+  }
+ ],
+ "mortgage_log_excluded": [],
+ "gap_limits": [
+  {
+   "no": "1-1",
+   "purpose": "1번등기명의인표시변경",
+   "recv": "2026년5월1일 제900호"
+  },
+  {
+   "no": "1-2",
+   "purpose": "1번등기명의인표시변경",
+   "recv": "2026년5월1일 제901호"
+  }
+ ],
+ "derived_valid": {
+  "갑구": [
+   "1-1",
+   "1-2"
+  ],
+  "을구": [
+   "1",
+   "1-1"
+  ]
+ },
+ "summary_sets": {
+  "1": [],
+  "2": [
+   "1"
+  ]
+ },
+ "strike_audit": [
+  {
+   "sec": "갑구",
+   "no": "1",
+   "purpose": "소유권보존",
+   "struck": false,
+   "linked": false,
+   "partial": true,
+   "match": true
+  },
+  {
+   "sec": "갑구",
+   "no": "1-1",
+   "purpose": "1번등기명의인표시변경",
+   "struck": false,
+   "linked": false,
+   "partial": false,
+   "match": true
+  },
+  {
+   "sec": "갑구",
+   "no": "1-2",
+   "purpose": "1번등기명의인표시변경",
+   "struck": false,
+   "linked": false,
+   "partial": false,
+   "match": true
+  },
+  {
+   "sec": "을구",
+   "no": "1",
+   "purpose": "근저당권설정",
+   "struck": false,
+   "linked": false,
+   "partial": true,
+   "match": true
+  },
+  {
+   "sec": "을구",
+   "no": "1-1",
+   "purpose": "1번근저당권변경",
+   "struck": false,
+   "linked": false,
+   "partial": false,
+   "match": true
+  }
+ ],
+ "name_changes": {
+  "주식회사테스트푸드": "주식회사테스트푸즈"
+ },
+ "owner_in_mortgage_debtors": [
+  "주식회사테스트푸즈"
+ ],
+ "view_age_days": 5,
+ "view_warn_3m": false,
+ "title_line": "[건물] 가상도 모의군 모의읍 허구리 31 외 2필지 비동",
+ "lists": {
+  "2025-300": {
+   "rows": 4,
+   "active": 4,
+   "match": [
+    [
+     "4",
+     "유효"
+    ]
+   ],
+   "active_texts": [
+    "[토지]가상도모의군모의읍허구리31",
+    "[토지]가상도모의군모의읍허구리31-2",
+    "[토지]가상도모의군모의읍허구리32",
+    "[건물]가상도모의군모의읍허구리31외2필지비동"
+   ]
+  }
+ },
+ "gap_limit_purposes": []
+}

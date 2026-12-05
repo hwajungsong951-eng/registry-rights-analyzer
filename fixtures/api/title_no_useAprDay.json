@@ -1,0 +1,28 @@
+{
+ "response": {
+  "header": {
+   "resultCode": "00",
+   "resultMsg": "NORMAL SERVICE."
+  },
+  "body": {
+   "items": {
+    "item": {
+     "platPlc": "가상도 시험군 시험읍 샘플리 77-1번지",
+     "newPlatPlc": "가상도 시험군 시험읍 시험로 5",
+     "bldNm": "",
+     "dongNm": "가동",
+     "mainAtchGbCdNm": "주건축물",
+     "strctCdNm": "철골구조",
+     "mainPurpsCdNm": "축사",
+     "totArea": "205.5",
+     "archArea": "120.0",
+     "regstrGbCdNm": "일반",
+     "mgmBldrgstPk": "FAKE-0003"
+    }
+   },
+   "numOfRows": 10,
+   "pageNo": 1,
+   "totalCount": 1
+  }
+ }
+}

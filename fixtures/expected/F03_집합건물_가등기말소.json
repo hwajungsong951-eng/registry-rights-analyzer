@@ -1,0 +1,139 @@
+{
+ "type": "집합건물",
+ "title_line": "[집합건물] 가상도 시험시 견본구 모의동 500 테스트아파트 제101동 제5층 제502호",
+ "view_dates": [
+  "2026.10.15."
+ ],
+ "producer": null,
+ "pages": null,
+ "owner_auto": [
+  {
+   "name": "가상삼",
+   "id": "070809-*******",
+   "role": "소유자",
+   "share": null,
+   "current_name": "가상삼",
+   "is_corp": false
+  }
+ ],
+ "owner_summary": [
+  {
+   "name": "가상삼",
+   "role": "소유자",
+   "id": "070809-*******",
+   "share": "단독소유",
+   "addr": "가상도 시험시 견본구 견본로 9",
+   "rank": "1"
+  }
+ ],
+ "properties": [
+  {
+   "kind": "unit",
+   "address": "가상도 시험시 견본구 모의동 500 테스트아파트 제101동 제5층 제502호",
+   "structure": "철근콘크리트구조",
+   "area": 59.97,
+   "bldg_structure": "철근콘크리트구조 (철근)콘크리트지붕 10층 공동주택(아파트)",
+   "site_right": "12345.6분의 23.4567"
+  }
+ ],
+ "mortgages_valid": [
+  {
+   "no": "1",
+   "settle": "2024-05-03",
+   "amount": 100000000,
+   "debtor": "가상삼",
+   "debtor_current": "가상삼",
+   "creditor": "주식회사테스트은행",
+   "creditor_id": "990000-0000001",
+   "list_no": null,
+   "notes": [],
+   "creditor_history": []
+  },
+  {
+   "no": "2",
+   "settle": "2025-03-03",
+   "amount": 50000000,
+   "debtor": "가상삼",
+   "debtor_current": "가상삼",
+   "creditor": "가상오",
+   "creditor_id": "080808-*******",
+   "list_no": null,
+   "notes": [],
+   "creditor_history": []
+  }
+ ],
+ "excluded": [],
+ "gap_limits": [
+  "4"
+ ],
+ "gap_limit_purposes": [
+  "강제경매개시결정"
+ ],
+ "strike_audit": [
+  [
+   "갑구",
+   "1",
+   false,
+   false,
+   false
+  ],
+  [
+   "갑구",
+   "2",
+   true,
+   true,
+   false
+  ],
+  [
+   "갑구",
+   "3",
+   false,
+   false,
+   false
+  ],
+  [
+   "갑구",
+   "4",
+   false,
+   false,
+   false
+  ],
+  [
+   "을구",
+   "1",
+   false,
+   false,
+   false
+  ],
+  [
+   "을구",
+   "2",
+   false,
+   false,
+   false
+  ],
+  [
+   "을구",
+   "2-1",
+   false,
+   false,
+   false
+  ]
+ ],
+ "summary_sets": {
+  "1": [
+   "4"
+  ],
+  "2": [
+   "1",
+   "2",
+   "2-1"
+  ]
+ },
+ "derived_extra_not_in_summary": {},
+ "lists": {},
+ "name_changes": {},
+ "warnings": [],
+ "note": "집합건물 4분할 표제부(1동/대지권 토지/전유부분/대지권) / 가등기(벡터 말소선)+말소 등기 / 개인 근저당권자 / 강제경매개시결정 / 가처분 부기",
+ "file": "F03_집합건물_가등기말소.pdf"
+}

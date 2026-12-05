@@ -1,0 +1,417 @@
+{
+ "_doc": "실제 양식(삽입 전) 기준 셀 주소. template_blank.xlsx 는 예시 입력이 제거된 양식. 근거: 설계안 v4 부록 D·§5.6·§8. 행·열을 삽입하면 아래 주소는 규칙(insert 항목)에 따라 이동한다.",
+ "template": {
+  "file": "template_blank.xlsx",
+  "sheet": "양식",
+  "dimension": "A2:S48",
+  "orientation": "landscape",
+  "paper": "A4(9)",
+  "printScale": 70,
+  "mergedRanges": [
+   "A17:C17",
+   "A2:R2",
+   "A38:C38",
+   "A39:C39",
+   "A5:A6",
+   "B41:C41",
+   "B5:B6",
+   "C5:C6",
+   "D5:D6",
+   "E5:F5",
+   "G41:L41",
+   "G42:I42",
+   "G43:I43",
+   "G44:I44",
+   "G45:I45",
+   "G46:I46",
+   "G47:I47",
+   "G5:I5",
+   "J42:L42",
+   "J43:L43",
+   "J44:L44",
+   "J45:L45",
+   "J46:L46",
+   "J47:L47",
+   "J5:L5",
+   "M5:M6",
+   "N5:N6",
+   "O5:O6",
+   "P5:P6",
+   "Q5:Q6",
+   "R5:R6"
+  ],
+  "mergedCount": 31,
+  "hiddenColumns": [
+   "S"
+  ],
+  "columnWidths": {
+   "A": 3.6,
+   "B": 42.0,
+   "C": 33.2,
+   "D": 6.0,
+   "E": 8.0,
+   "G": 9.7,
+   "I": 13.2,
+   "J": 9.9,
+   "L": 12.9,
+   "M": 13.3,
+   "P": 14.4,
+   "Q": 18.0,
+   "R": 18.1,
+   "S": 13.0
+  },
+  "rowHeights": {
+   "1": 3.75,
+   "2": 31.5,
+   "3": 16.5,
+   "4": 12.0,
+   "5": 42.0,
+   "6": 26.25,
+   "7": 21.0,
+   "17": 21.0,
+   "18": 22.9,
+   "38": 21.0,
+   "39": 21.0,
+   "40": 14.25,
+   "41": 33.0,
+   "42": 27.75,
+   "43": 27.75,
+   "48": 15.0
+  }
+ },
+ "single": {
+  "title": {
+   "cell": "A2",
+   "merged": "A2:R2",
+   "value": "{title} 부동산 권리분석",
+   "note": "title: 단독=현재 성명(법인=현재 상호), 공유=`성명1·성명2`, 4명 이상=`성명1 외 N명`"
+  },
+  "asOf": {
+   "cell": "A4",
+   "value": "(기준 :  {YYYY.MM.DD.})",
+   "note": "두 칸 공백(`기준 :` 뒤). 그룹 내 가장 최근 열람일(D-6). 끝 점 포함"
+  },
+  "unitLabel": {
+   "cell": "R4",
+   "value": "(단위 : 천원)",
+   "write": false
+  },
+  "mortgageAmountRow": {
+   "row": 4,
+   "firstCol": "M",
+   "unit": "천원",
+   "note": "근저당 그룹별 설정액(천원) 숫자"
+  },
+  "mortgageHeaderRow": {
+   "row": 5,
+   "firstCol": "M",
+   "pattern": "{creditor}\\n금{amountK:#,##0}천원\\n채무자:{debtor}\\n({first:YYYY.MM.DD})",
+   "note": "M5:M6 처럼 행 5:6 병합. 줄바꿈은 셀 내부 개행(\\n)"
+  },
+  "mortgageSumCell": {
+   "cell": "P4",
+   "formula": "=SUM(M4:O4)",
+   "write": false,
+   "note": "열 삽입 시 SUM 끝점이 확장되고 셀 위치는 오른쪽으로 이동"
+  }
+ },
+ "blocks": {
+  "land": {
+   "firstRow": 7,
+   "lastRow": 16,
+   "capacity": 10,
+   "subtotalRow": 17,
+   "columns": {
+    "no": "A",
+    "address": "B",
+    "category": "C",
+    "builtYear": null,
+    "area": "E"
+   },
+   "blankOnly": [
+    "D",
+    "G",
+    "J"
+   ],
+   "formulaCols": [
+    "F",
+    "H",
+    "I",
+    "K",
+    "L"
+   ],
+   "overflow": {
+    "mode": "insertRows",
+    "insertAt": 16,
+    "modelRow": 15,
+    "fillFormulaFromModel": [
+     "F",
+     "H",
+     "I",
+     "K",
+     "L"
+    ]
+   }
+  },
+  "building": {
+   "firstRow": 18,
+   "lastRow": 37,
+   "capacity": 20,
+   "subtotalRow": 38,
+   "totalRow": 39,
+   "columns": {
+    "no": "A",
+    "address": "B",
+    "structure": "C",
+    "builtYear": "D",
+    "area": "E"
+   },
+   "blankOnly": [
+    "D",
+    "G",
+    "J"
+   ],
+   "formulaCols": [
+    "F",
+    "K",
+    "L"
+   ],
+   "sameFloorTwoLines": "splitRows",
+   "ensureFormulas": {
+    "note": "원본은 18~21행만 F·K·L 수식이 있다. 22~37행은 비어 있으므로 모델 행(21행)의 수식을 행 번호만 바꿔 복제",
+    "cells": {
+     "F": "+E{r}*0.3025",
+     "K": "J{r}*3.3058",
+     "L": "+J{r}*E{r}"
+    },
+    "fromRow": 22,
+    "toRow": 37
+   },
+   "overflow": {
+    "mode": "insertRows",
+    "insertAt": 37,
+    "modelRow": 36,
+    "fillFormulaFromModel": [
+     "F",
+     "K",
+     "L"
+    ]
+   }
+  }
+ },
+ "rowCommon": {
+  "mortgageMark": {
+   "firstCol": "M",
+   "defaultCount": 3,
+   "mark": "O"
+  },
+  "sumWon": {
+   "col": "P",
+   "note": "행별 `O` 표시 열의 설정액 합(원 단위, 4행·머리글은 천원)"
+  },
+  "owner": {
+   "col": "Q",
+   "note": "단독=성명, 공유=`성명(1/2), 성명(1/2)`. 행마다 그 PDF의 소유자 표기"
+  },
+  "remark": {
+   "col": "R",
+   "note": "갑구 제한 건수 요약(`갑구 제한: 가압류 1`), 일부이전 검토, 집합건물 `대지권 …`. 건물 비고는 그 PDF 첫 행에만"
+  }
+ },
+ "mortgageColumns": {
+  "firstCol": "M",
+  "defaultCount": 3,
+  "sort": "firstSetDateAsc→접수번호→근저당권자명",
+  "overflow": {
+   "mode": "insertColumns",
+   "insertBeforeCol": "O",
+   "modelCol": "N",
+   "mergeRows": [
+    5,
+    6
+   ],
+   "insertCount": "nMortgage-3",
+   "moveMaxRowFormula": "48+insertedRows",
+   "scale": "floor(70*262/(262+13.3*insertedCols))",
+   "warnAbove": 8,
+   "warnCode": "W20",
+   "steps": [
+    "공유수식 개별화(unshare)",
+    "병합 전부 해제",
+    "행 1..maxRow, 마지막 열→삽입 위치까지 셀 값·서식을 n칸 오른쪽으로 복사(오른쪽부터)",
+    "신규 열 서식=모델 열(N) 복제, 값 null",
+    "열 너비·숨김 열(S→S+n) 이동, 신규 열 너비=모델 열",
+    "병합 재설정: 모든 병합 끝점을 열 이동 규칙으로 이동 + 모델 열(N)의 행 병합(N5:N6)을 신규 열마다 복제",
+    "모든 수식의 열 참조: 열번호 ≥ 삽입 위치이면 +n (병합 슬레이브 셀 건너뜀)"
+   ]
+  }
+ },
+ "clearBeforeFill": {
+  "note": "template_blank.xlsx 는 이미 비어 있다. 그래도 기록 전 입력 칸을 비워 둔다(수식 셀·병합 슬레이브는 건드리지 않음).",
+  "cells": [
+   "A4",
+   "M4",
+   "N4",
+   "O4",
+   "M5",
+   "N5",
+   "O5"
+  ],
+  "ranges": [
+   "A7:E16",
+   "G7:G16",
+   "J7:J16",
+   "M7:R16",
+   "A18:E37",
+   "I18:J37",
+   "M18:R37"
+  ],
+  "keepFormulaCells": true
+ },
+ "formulas": {
+  "count": 81,
+  "list": {
+   "P4": "=SUM(M4:O4)",
+   "F7": "=+E7*0.3025",
+   "H7": "=G7*3.3058",
+   "I7": "=+E7*G7",
+   "K7": "=J7*3.3058",
+   "L7": "=+J7*E7",
+   "F8": "=+E8*0.3025",
+   "H8": "=G8*3.3058",
+   "I8": "=+E8*G8",
+   "K8": "=J8*3.3058",
+   "L8": "=+J8*E8",
+   "F9": "=+E9*0.3025",
+   "H9": "=G9*3.3058",
+   "I9": "=+E9*G9",
+   "K9": "=J9*3.3058",
+   "L9": "=+J9*E9",
+   "F10": "=+E10*0.3025",
+   "H10": "=G10*3.3058",
+   "I10": "=+E10*G10",
+   "K10": "=J10*3.3058",
+   "L10": "=+J10*E10",
+   "F11": "=+E11*0.3025",
+   "H11": "=G11*3.3058",
+   "I11": "=+E11*G11",
+   "K11": "=J11*3.3058",
+   "L11": "=+J11*E11",
+   "F12": "=+E12*0.3025",
+   "H12": "=G12*3.3058",
+   "I12": "=+E12*G12",
+   "K12": "=J12*3.3058",
+   "L12": "=+J12*E12",
+   "F13": "=+E13*0.3025",
+   "H13": "=G13*3.3058",
+   "I13": "=+E13*G13",
+   "K13": "=J13*3.3058",
+   "L13": "=+J13*E13",
+   "F14": "=+E14*0.3025",
+   "H14": "=G14*3.3058",
+   "I14": "=+E14*G14",
+   "K14": "=J14*3.3058",
+   "L14": "=+J14*E14",
+   "F15": "=+E15*0.3025",
+   "H15": "=G15*3.3058",
+   "I15": "=+E15*G15",
+   "K15": "=J15*3.3058",
+   "L15": "=+J15*E15",
+   "F16": "=+E16*0.3025",
+   "H16": "=G16*3.3058",
+   "I16": "=+E16*G16",
+   "K16": "=J16*3.3058",
+   "L16": "=+J16*E16",
+   "E17": "=SUM(E7:E16)",
+   "F17": "=SUM(F7:F16)",
+   "I17": "=SUM(I7:I16)",
+   "L17": "=SUM(L7:L16)",
+   "F18": "=+E18*0.3025",
+   "K18": "=J18*3.3058",
+   "L18": "=+J18*E18",
+   "F19": "=+E19*0.3025",
+   "K19": "=J19*3.3058",
+   "L19": "=+J19*E19",
+   "F20": "=+E20*0.3025",
+   "K20": "=J20*3.3058",
+   "L20": "=+J20*E20",
+   "F21": "=+E21*0.3025",
+   "K21": "=J21*3.3058",
+   "L21": "=+J21*E21",
+   "E38": "=SUM(E18:E37)",
+   "F38": "=SUM(F18:F37)",
+   "I38": "=SUM(I18:I37)",
+   "L38": "=SUM(L18:L37)",
+   "E39": "=+E38+E17",
+   "F39": "=+F38+F17",
+   "I39": "=+I38+I17",
+   "L39": "=+L38+L17",
+   "C43": "=L39",
+   "J43": "=L39",
+   "C44": "=C43*70%",
+   "J44": "=J43*70%",
+   "C47": "=C45-C46",
+   "J47": "=J45-J46"
+  },
+  "note": "P4 의 SUM 끝점과 합계 행 SUM 범위는 삽입으로 확장돼야 하고, C43/J43=L39 는 행 삽입 시 L{39+N} 로 이동"
+ },
+ "writeRules": {
+  "neverWriteFormulaCells": true,
+  "externalBlankColumns": [
+   "D(건축년도: API 미사용 시)",
+   "G",
+   "J"
+  ],
+  "stringInGJ": "금지(#VALUE! 전파)",
+  "stripCachedResults": true,
+  "fullCalcOnLoad": true,
+  "E07": "입력 칸 목록에 수식 셀이 포함되면 시작 시 중단",
+  "saveAsNew": true,
+  "keepHeaderTypos": "E6 `㎥`, B46 `43)선순위 설정 금액` 수정 금지(D-16)",
+  "safetyBlock": "41~47행 자동 입력 없음(D-14)"
+ },
+ "audit": {
+  "compareFormulas": true,
+  "compareMerges": true,
+  "compareRowHeights": true,
+  "compareColWidths": true,
+  "expectInsertShift": true,
+  "expectNoErrorCells": true,
+  "expectedMergeCount": "31 + 삽입 열 수",
+  "checks": [
+   "오류 셀 0",
+   "합계·소계·총합=입력 합",
+   "SUM 끝점 이동",
+   "안전액 수식 C/J43=L{39+삽입행} 이동",
+   "범위 밖 참조 0",
+   "병합 개수"
+  ]
+ },
+ "restoreFormulas": {
+  "note": "실제 양식 원본은 토지 9·14행(도로 필지 예시)의 K·L 이 상수(0/`도로`)다. 입력 칸을 비운 뒤 아래 수식이 아닌 셀은 수식으로 복원한다(template_blank.xlsx 는 이미 복원됨).",
+  "land": {
+   "rows": "7:16",
+   "cells": {
+    "F": "+E{r}*0.3025",
+    "H": "G{r}*3.3058",
+    "I": "+E{r}*G{r}",
+    "K": "J{r}*3.3058",
+    "L": "+J{r}*E{r}"
+   }
+  },
+  "constantsSeenInOriginal": [
+   "K9",
+   "L9",
+   "K14",
+   "L14"
+  ]
+ },
+ "insertOrder": [
+  "건물 행(아래 블록) 먼저",
+  "토지 행",
+  "근저당 열"
+ ],
+ "expectedOutputExamples": {
+  "note": "정답 셀 단위 값은 fixtures/xlsx_cells/*.json (정답_01..05, 스트레스_01)"
+ }
+}

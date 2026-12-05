@@ -1,0 +1,139 @@
+{
+ "file": "F02_건물_같은층2행_쪽걸침.pdf",
+ "type": "건물",
+ "pages": 3,
+ "producer": "iros-fixture",
+ "view_dates": [
+  "2026.11.28."
+ ],
+ "owner_summary": [
+  {
+   "name": "가상이",
+   "role": "소유자",
+   "id": "040506-*******",
+   "share": "단독소유",
+   "addr": "가상도 시험군 시험읍 시험로 15",
+   "rank": "1"
+  }
+ ],
+ "owner_gap": {
+  "no": "1",
+  "purpose": "소유권보존",
+  "parties": [
+   {
+    "role": "소유자",
+    "name": "가상이",
+    "id": "040506-*******",
+    "addr": "가상도 시험군 시험읍 시험로 15",
+    "share": null
+   }
+  ],
+  "raw": "소유자 가상이 040506-******* 가상도 시험군 시험읍 시험로 15"
+ },
+ "owner_auto": [
+  {
+   "name": "가상이",
+   "id": "040506-*******",
+   "role": "소유자",
+   "share": null,
+   "current_name": "가상이",
+   "is_corp": false
+  }
+ ],
+ "properties": [
+  {
+   "kind": "building",
+   "address": "가상도 시험군 시험읍 샘플리 77-1 가동",
+   "structure": "철골구조 판넬지붕 우사",
+   "floors": [
+    [
+     "1층",
+     100.0
+    ],
+    [
+     "1층",
+     25.5
+    ],
+    [
+     "2층",
+     80.0
+    ]
+   ]
+  }
+ ],
+ "mortgages_all": [
+  {
+   "no": "1",
+   "settle": "2026-02-20",
+   "amount": 130000000,
+   "amount_kind": "digit",
+   "debtor": "가상이",
+   "creditor": "테스트농업협동조합",
+   "creditor_id": "990000-0000002",
+   "list_no": null,
+   "struck": false,
+   "linked": false,
+   "notes": [],
+   "debtor_current": "가상이"
+  }
+ ],
+ "mortgages_valid": [
+  {
+   "no": "1",
+   "settle": "2026-02-20",
+   "amount": 130000000,
+   "amount_kind": "digit",
+   "debtor": "가상이",
+   "creditor": "테스트농업협동조합",
+   "creditor_id": "990000-0000002",
+   "list_no": null,
+   "struck": false,
+   "linked": false,
+   "notes": [],
+   "debtor_current": "가상이"
+  }
+ ],
+ "mortgage_log_excluded": [],
+ "gap_limits": [],
+ "derived_valid": {
+  "갑구": [],
+  "을구": [
+   "1"
+  ]
+ },
+ "summary_sets": {
+  "1": [],
+  "2": [
+   "1"
+  ]
+ },
+ "strike_audit": [
+  {
+   "sec": "갑구",
+   "no": "1",
+   "purpose": "소유권보존",
+   "struck": false,
+   "linked": false,
+   "partial": false,
+   "match": true
+  },
+  {
+   "sec": "을구",
+   "no": "1",
+   "purpose": "근저당권설정",
+   "struck": false,
+   "linked": false,
+   "partial": false,
+   "match": true
+  }
+ ],
+ "name_changes": {},
+ "owner_in_mortgage_debtors": [
+  "가상이"
+ ],
+ "view_age_days": 7,
+ "view_warn_3m": false,
+ "title_line": "[건물] 가상도 시험군 시험읍 샘플리 77-1 가동",
+ "lists": {},
+ "gap_limit_purposes": []
+}

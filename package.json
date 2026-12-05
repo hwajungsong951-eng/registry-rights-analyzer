@@ -1,0 +1,23 @@
+{
+  "name": "registry-rights-analyzer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "등기부 권리분석 엑셀 자동화 — 단일 HTML 오프라인 앱",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node scripts/build.mjs && node --test tests/",
+    "check:offline": "node scripts/check-offline.mjs"
+  },
+  "dependencies": {
+    "exceljs": "4.4.0",
+    "fflate": "0.8.3",
+    "pdfjs-dist": "6.5.438"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

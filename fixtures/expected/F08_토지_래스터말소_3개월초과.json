@@ -1,0 +1,107 @@
+{
+ "type": "토지",
+ "title_line": "[토지] 가상도 시험시 연습면 연습리 12-1",
+ "view_dates": [
+  "2025.06.10."
+ ],
+ "producer": "Microsoft: Print To PDF",
+ "pages": null,
+ "owner_auto": [
+  {
+   "name": "가상일",
+   "id": "010203-*******",
+   "role": "소유자",
+   "share": null,
+   "current_name": "가상일",
+   "is_corp": false
+  }
+ ],
+ "owner_summary": [
+  {
+   "name": "가상일",
+   "role": "소유자",
+   "id": "010203-*******",
+   "share": "단독소유",
+   "addr": "가상도 시험시 예시로 1",
+   "rank": "1"
+  }
+ ],
+ "properties": [
+  {
+   "kind": "land",
+   "address": "가상도 시험시 연습면 연습리 12-1",
+   "category": "대",
+   "area": 495.0,
+   "title_no": "2",
+   "title_rows": 2,
+   "title_struck": [
+    "1"
+   ]
+  }
+ ],
+ "mortgages_valid": [
+  {
+   "no": "3",
+   "settle": "2025-05-02",
+   "amount": 200000000,
+   "debtor": "가상일",
+   "debtor_current": "가상일",
+   "creditor": "테스트농업협동조합",
+   "creditor_id": "990000-0000002",
+   "list_no": null,
+   "notes": [],
+   "creditor_history": []
+  }
+ ],
+ "excluded": [
+  "1"
+ ],
+ "gap_limits": [],
+ "strike_audit": [
+  [
+   "갑구",
+   "1",
+   false,
+   false,
+   false
+  ],
+  [
+   "을구",
+   "1",
+   true,
+   true,
+   false
+  ],
+  [
+   "을구",
+   "2",
+   false,
+   false,
+   false
+  ],
+  [
+   "을구",
+   "3",
+   false,
+   false,
+   false
+  ]
+ ],
+ "summary_sets": {
+  "1": [],
+  "2": [
+   "3"
+  ]
+ },
+ "derived_extra_not_in_summary": {},
+ "lists": {},
+ "name_changes": {},
+ "warnings": [
+  "W13",
+  "W14",
+  "W21"
+ ],
+ "note": "말소선이 이미지(래스터)로 그려진 PDF(producer=Microsoft: Print To PDF 유사): 벡터 선 없음 → 빨간 픽셀 판정 필요(R-max(G,B)>70, 2배 렌더) / 열람일 2025.06.10 → 실행일 2026-12-05 기준 3개월 초과 W14 / 같은 소유자(가상일)의 F01과 한 시트로 묶임",
+ "gap_limit_purposes": [],
+ "file": "F08_토지_래스터말소_3개월초과.pdf"
+}

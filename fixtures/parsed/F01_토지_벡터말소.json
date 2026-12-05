@@ -1,0 +1,304 @@
+{
+ "file": "F01_토지_벡터말소.pdf",
+ "type": "토지",
+ "pages": 4,
+ "producer": "iros-fixture",
+ "view_dates": [
+  "2026.11.20."
+ ],
+ "owner_summary": [
+  {
+   "name": "가상일",
+   "role": "소유자",
+   "id": "010203-*******",
+   "share": "단독소유",
+   "addr": "가상도 시험시 예시로 9",
+   "rank": "2"
+  }
+ ],
+ "owner_gap": {
+  "no": "2",
+  "purpose": "소유권이전",
+  "parties": [
+   {
+    "role": "소유자",
+    "name": "가상일",
+    "id": "010203-*******",
+    "addr": "가상도 시험시 예시로 1 매매목록 제2026-10호",
+    "share": null
+   }
+  ],
+  "raw": "소유자 가상일 010203-******* 가상도 시험시 예시로 1 매매목록 제2026-10호"
+ },
+ "owner_auto": [
+  {
+   "name": "가상일",
+   "id": "010203-*******",
+   "role": "소유자",
+   "share": null,
+   "current_name": "가상일",
+   "is_corp": false
+  }
+ ],
+ "properties": [
+  {
+   "kind": "land",
+   "address": "가상도 시험시 연습면 연습리 12",
+   "category": "목장용지",
+   "area": 826.0,
+   "title_no": "2",
+   "title_rows": 2,
+   "title_struck": [
+    "1"
+   ]
+  }
+ ],
+ "mortgages_all": [
+  {
+   "no": "1",
+   "settle": "2026-01-12",
+   "amount": 120000000,
+   "amount_kind": "digit",
+   "debtor": "가상일",
+   "creditor": "테스트농업협동조합",
+   "creditor_id": "990000-0000002",
+   "list_no": "2026-50",
+   "struck": true,
+   "linked": true,
+   "notes": [],
+   "debtor_current": "가상일"
+  },
+  {
+   "no": "3",
+   "settle": "2026-03-05",
+   "amount": 300000000,
+   "amount_kind": "hangul",
+   "debtor": "가상일",
+   "creditor": "주식회사테스트은행",
+   "creditor_id": "990000-0000001",
+   "list_no": "2026-100",
+   "struck": false,
+   "linked": false,
+   "notes": [
+    "최고액변경 240000000→300000000 (부기 3-1)"
+   ],
+   "debtor_current": "가상일"
+  },
+  {
+   "no": "4",
+   "settle": "2026-09-01",
+   "amount": 500000000,
+   "amount_kind": "digit",
+   "debtor": "가상일",
+   "creditor": "테스트사료주식회사",
+   "creditor_id": "990000-0000003",
+   "list_no": null,
+   "struck": false,
+   "linked": false,
+   "notes": [],
+   "debtor_current": "가상일"
+  }
+ ],
+ "mortgages_valid": [
+  {
+   "no": "3",
+   "settle": "2026-03-05",
+   "amount": 300000000,
+   "amount_kind": "hangul",
+   "debtor": "가상일",
+   "creditor": "주식회사테스트은행",
+   "creditor_id": "990000-0000001",
+   "list_no": "2026-100",
+   "struck": false,
+   "linked": false,
+   "notes": [
+    "최고액변경 240000000→300000000 (부기 3-1)"
+   ],
+   "debtor_current": "가상일"
+  },
+  {
+   "no": "4",
+   "settle": "2026-09-01",
+   "amount": 500000000,
+   "amount_kind": "digit",
+   "debtor": "가상일",
+   "creditor": "테스트사료주식회사",
+   "creditor_id": "990000-0000003",
+   "list_no": null,
+   "struck": false,
+   "linked": false,
+   "notes": [],
+   "debtor_current": "가상일"
+  }
+ ],
+ "mortgage_log_excluded": [
+  {
+   "no": "1",
+   "settle": "2026-01-12",
+   "amount": 120000000,
+   "amount_kind": "digit",
+   "debtor": "가상일",
+   "creditor": "테스트농업협동조합",
+   "creditor_id": "990000-0000002",
+   "list_no": "2026-50",
+   "struck": true,
+   "linked": true,
+   "notes": [],
+   "debtor_current": "가상일"
+  }
+ ],
+ "gap_limits": [
+  {
+   "no": "2-1",
+   "purpose": "2번등기명의인표시변경",
+   "recv": "2026년5월2일 제1500호"
+  },
+  {
+   "no": "3",
+   "purpose": "가압류",
+   "recv": "2026년8월10일 제5000호"
+  }
+ ],
+ "derived_valid": {
+  "갑구": [
+   "2-1",
+   "3"
+  ],
+  "을구": [
+   "3",
+   "3-1",
+   "4"
+  ]
+ },
+ "summary_sets": {
+  "1": [
+   "3"
+  ],
+  "2": [
+   "3",
+   "3-1",
+   "4"
+  ]
+ },
+ "strike_audit": [
+  {
+   "sec": "갑구",
+   "no": "1",
+   "purpose": "소유권이전",
+   "struck": false,
+   "linked": false,
+   "partial": false,
+   "match": true
+  },
+  {
+   "sec": "갑구",
+   "no": "2",
+   "purpose": "소유권이전",
+   "struck": false,
+   "linked": false,
+   "partial": true,
+   "match": true
+  },
+  {
+   "sec": "갑구",
+   "no": "2-1",
+   "purpose": "2번등기명의인표시변경",
+   "struck": false,
+   "linked": false,
+   "partial": false,
+   "match": true
+  },
+  {
+   "sec": "갑구",
+   "no": "3",
+   "purpose": "가압류",
+   "struck": false,
+   "linked": false,
+   "partial": false,
+   "match": true
+  },
+  {
+   "sec": "을구",
+   "no": "1",
+   "purpose": "근저당권설정",
+   "struck": true,
+   "linked": true,
+   "partial": false,
+   "match": true
+  },
+  {
+   "sec": "을구",
+   "no": "2",
+   "purpose": "1번근저당권설정등기말소",
+   "struck": false,
+   "linked": false,
+   "partial": false,
+   "match": true
+  },
+  {
+   "sec": "을구",
+   "no": "3",
+   "purpose": "근저당권설정",
+   "struck": false,
+   "linked": false,
+   "partial": false,
+   "match": true
+  },
+  {
+   "sec": "을구",
+   "no": "3-1",
+   "purpose": "3번근저당권변경",
+   "struck": false,
+   "linked": false,
+   "partial": false,
+   "match": true
+  },
+  {
+   "sec": "을구",
+   "no": "4",
+   "purpose": "근저당권설정",
+   "struck": false,
+   "linked": false,
+   "partial": false,
+   "match": true
+  }
+ ],
+ "name_changes": {},
+ "owner_in_mortgage_debtors": [
+  "가상일"
+ ],
+ "view_age_days": 15,
+ "view_warn_3m": false,
+ "title_line": "[토지] 가상도 시험시 연습면 연습리 12",
+ "lists": {
+  "2026-50": {
+   "rows": 2,
+   "active": 0,
+   "match": [
+    [
+     "1",
+     "소멸"
+    ]
+   ],
+   "active_texts": []
+  },
+  "2026-100": {
+   "rows": 4,
+   "active": 3,
+   "match": [
+    [
+     "1",
+     "유효"
+    ]
+   ],
+   "active_texts": [
+    "[토지]가상도시험시연습면연습리12",
+    "[토지]가상도시험시연습면연습리12-1",
+    "[건물]가상도시험시연습면연습리12가동"
+   ]
+  }
+ },
+ "gap_limit_purposes": [
+  "가압류"
+ ]
+}

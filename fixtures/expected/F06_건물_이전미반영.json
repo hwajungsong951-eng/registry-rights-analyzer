@@ -1,0 +1,124 @@
+{
+ "type": "건물",
+ "title_line": "[건물] 가상도 샘플군 예시면 가공리 8 에이동",
+ "view_dates": [
+  "2026.09.30."
+ ],
+ "producer": null,
+ "pages": null,
+ "owner_auto": [
+  {
+   "name": "가상삼",
+   "id": "070809-*******",
+   "role": "소유자",
+   "share": null,
+   "current_name": "가상삼",
+   "is_corp": false
+  }
+ ],
+ "owner_summary": [
+  {
+   "name": "가상삼",
+   "role": "소유자",
+   "id": "070809-*******",
+   "share": "단독소유",
+   "addr": "가상도 샘플군 예시면 가공로 3",
+   "rank": "1"
+  }
+ ],
+ "properties": [
+  {
+   "kind": "building",
+   "address": "가상도 샘플군 예시면 가공리 8 에이동",
+   "structure": "일반철골구조 판넬지붕 창고",
+   "floors": [
+    [
+     "1층",
+     250.0
+    ]
+   ]
+  }
+ ],
+ "mortgages_valid": [
+  {
+   "no": "1",
+   "settle": "2026-02-02",
+   "amount": 500000000,
+   "debtor": "가상삼",
+   "debtor_current": "가상삼",
+   "creditor": "주식회사테스트은행",
+   "creditor_id": "990000-0000001",
+   "list_no": "2026-200",
+   "notes": [],
+   "creditor_history": []
+  },
+  {
+   "no": "2",
+   "settle": "2026-05-05",
+   "amount": 80000000,
+   "debtor": "가상삼",
+   "debtor_current": "가상삼",
+   "creditor": "테스트농업협동조합",
+   "creditor_id": "990000-0000002",
+   "list_no": null,
+   "notes": [],
+   "creditor_history": []
+  }
+ ],
+ "excluded": [],
+ "gap_limits": [],
+ "strike_audit": [
+  [
+   "갑구",
+   "1",
+   false,
+   false,
+   false
+  ],
+  [
+   "을구",
+   "1",
+   false,
+   false,
+   false
+  ],
+  [
+   "을구",
+   "2",
+   false,
+   false,
+   false
+  ]
+ ],
+ "summary_sets": {
+  "1": [],
+  "2": [
+   "1",
+   "2"
+  ]
+ },
+ "derived_extra_not_in_summary": {},
+ "lists": {
+  "2026-200": {
+   "rows": 2,
+   "active": 2,
+   "match": [
+    [
+     "2",
+     "유효"
+    ]
+   ],
+   "active_texts": [
+    "[토지]가상도샘플군예시면가공리8",
+    "[건물]가상도샘플군예시면가공리8에이동"
+   ]
+  }
+ },
+ "name_changes": {},
+ "warnings": [
+  "W22"
+ ],
+ "note": "F05와 같은 근저당(목록번호 2026-200). 이 PDF에는 이전 부기가 없음(구 채권자 표기) → 그룹에서 공동담보목록 번호를 보조 키로 F05의 현 채권자(캐피탈)로 통일, 열 1개(W22). 을구 2번은 별도 근저당(목록 없음) → 가상삼 시트가 근저당 4열이 되어 열 삽입 1개 시험",
+ "gap_limit_purposes": [],
+ "file": "F06_건물_이전미반영.pdf"
+}

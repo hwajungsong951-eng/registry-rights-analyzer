@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>등기부 권리분석</title>
+<style>
+  :root { color-scheme: light; }
+  body { font-family: "Malgun Gothic", "맑은 고딕", system-ui, sans-serif; margin: 0; padding: 24px; background: #f5f6f8; color: #1f2328; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: #6a737d; font-size: 12px; margin-bottom: 20px; }
+  .panel { background: #fff; border: 1px solid #d8dee4; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+  .panel h2 { font-size: 14px; margin: 0 0 12px; }
+  label { display: block; font-size: 12px; color: #57606a; margin-bottom: 6px; }
+  input[type=file] { font-size: 12px; }
+  pre { background: #f6f8fa; border: 1px solid #e1e4e8; border-radius: 6px; padding: 12px; max-height: 420px; overflow: auto; font-size: 12px; white-space: pre-wrap; word-break: break-all; margin: 12px 0 0; }
+  .status { font-size: 12px; color: #57606a; margin-top: 8px; }
+  .error { color: #cf222e; }
+  .ok { color: #1a7f37; }
+  .badge { display: inline-block; background: #eef2f6; border-radius: 4px; padding: 2px 8px; margin: 2px 4px 2px 0; font-size: 12px; }
+</style>
+</head>
+<body>
+<h1>등기부 권리분석</h1>
+<div class="sub">오프라인 단일 파일 · P0 뼈대 (파일은 외부로 전송되지 않습니다)</div>
+
+<div class="panel">
+  <h2>1. 등기부 PDF (읽기 확인)</h2>
+  <label for="pdf-input">PDF 선택</label>
+  <input id="pdf-input" type="file" accept="application/pdf,.pdf">
+  <div id="pdf-status" class="status">PDF를 선택하세요.</div>
+  <pre id="pdf-output" hidden></pre>
+</div>
+
+<div class="panel">
+  <h2>2. 엑셀 양식 (시트 확인)</h2>
+  <label for="xlsx-input">양식 선택 (선택하지 않으면 기본 양식 사용)</label>
+  <input id="xlsx-input" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+  <div id="xlsx-status" class="status">기본 양식을 읽는 중…</div>
+  <div id="xlsx-output"></div>
+</div>
+
+<!--APP_SCRIPT-->
+</body>
+</html>

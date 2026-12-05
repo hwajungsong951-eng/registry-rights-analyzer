@@ -1,0 +1,217 @@
+{
+ "file": "F03_집합건물_가등기말소.pdf",
+ "type": "집합건물",
+ "pages": 3,
+ "producer": "iros-fixture",
+ "view_dates": [
+  "2026.10.15."
+ ],
+ "owner_summary": [
+  {
+   "name": "가상삼",
+   "role": "소유자",
+   "id": "070809-*******",
+   "share": "단독소유",
+   "addr": "가상도 시험시 견본구 견본로 9",
+   "rank": "1"
+  }
+ ],
+ "owner_gap": {
+  "no": "1",
+  "purpose": "소유권보존",
+  "parties": [
+   {
+    "role": "소유자",
+    "name": "가상삼",
+    "id": "070809-*******",
+    "addr": "가상도 시험시 견본구 견본로 9",
+    "share": null
+   }
+  ],
+  "raw": "소유자 가상삼 070809-******* 가상도 시험시 견본구 견본로 9"
+ },
+ "owner_auto": [
+  {
+   "name": "가상삼",
+   "id": "070809-*******",
+   "role": "소유자",
+   "share": null,
+   "current_name": "가상삼",
+   "is_corp": false
+  }
+ ],
+ "properties": [
+  {
+   "kind": "unit",
+   "address": "가상도 시험시 견본구 모의동 500 테스트아파트 제101동 제5층 제502호",
+   "structure": "철근콘크리트구조",
+   "area": 59.97,
+   "bldg_structure": "철근콘크리트구조 (철근)콘크리트지붕 10층 공동주택(아파트)",
+   "site_right": "12345.6분의 23.4567"
+  }
+ ],
+ "mortgages_all": [
+  {
+   "no": "1",
+   "settle": "2024-05-03",
+   "amount": 100000000,
+   "amount_kind": "digit",
+   "debtor": "가상삼",
+   "creditor": "주식회사테스트은행",
+   "creditor_id": "990000-0000001",
+   "list_no": null,
+   "struck": false,
+   "linked": false,
+   "notes": [],
+   "debtor_current": "가상삼"
+  },
+  {
+   "no": "2",
+   "settle": "2025-03-03",
+   "amount": 50000000,
+   "amount_kind": "digit",
+   "debtor": "가상삼",
+   "creditor": "가상오",
+   "creditor_id": "080808-*******",
+   "list_no": null,
+   "struck": false,
+   "linked": false,
+   "notes": [],
+   "debtor_current": "가상삼"
+  }
+ ],
+ "mortgages_valid": [
+  {
+   "no": "1",
+   "settle": "2024-05-03",
+   "amount": 100000000,
+   "amount_kind": "digit",
+   "debtor": "가상삼",
+   "creditor": "주식회사테스트은행",
+   "creditor_id": "990000-0000001",
+   "list_no": null,
+   "struck": false,
+   "linked": false,
+   "notes": [],
+   "debtor_current": "가상삼"
+  },
+  {
+   "no": "2",
+   "settle": "2025-03-03",
+   "amount": 50000000,
+   "amount_kind": "digit",
+   "debtor": "가상삼",
+   "creditor": "가상오",
+   "creditor_id": "080808-*******",
+   "list_no": null,
+   "struck": false,
+   "linked": false,
+   "notes": [],
+   "debtor_current": "가상삼"
+  }
+ ],
+ "mortgage_log_excluded": [],
+ "gap_limits": [
+  {
+   "no": "4",
+   "purpose": "강제경매개시결정",
+   "recv": "2026년6월1일 제3300호"
+  }
+ ],
+ "derived_valid": {
+  "갑구": [
+   "4"
+  ],
+  "을구": [
+   "1",
+   "2",
+   "2-1"
+  ]
+ },
+ "summary_sets": {
+  "1": [
+   "4"
+  ],
+  "2": [
+   "1",
+   "2",
+   "2-1"
+  ]
+ },
+ "strike_audit": [
+  {
+   "sec": "갑구",
+   "no": "1",
+   "purpose": "소유권보존",
+   "struck": false,
+   "linked": false,
+   "partial": false,
+   "match": true
+  },
+  {
+   "sec": "갑구",
+   "no": "2",
+   "purpose": "소유권이전청구권가등기",
+   "struck": true,
+   "linked": true,
+   "partial": false,
+   "match": true
+  },
+  {
+   "sec": "갑구",
+   "no": "3",
+   "purpose": "2번가등기말소",
+   "struck": false,
+   "linked": false,
+   "partial": false,
+   "match": true
+  },
+  {
+   "sec": "갑구",
+   "no": "4",
+   "purpose": "강제경매개시결정",
+   "struck": false,
+   "linked": false,
+   "partial": false,
+   "match": true
+  },
+  {
+   "sec": "을구",
+   "no": "1",
+   "purpose": "근저당권설정",
+   "struck": false,
+   "linked": false,
+   "partial": false,
+   "match": true
+  },
+  {
+   "sec": "을구",
+   "no": "2",
+   "purpose": "근저당권설정",
+   "struck": false,
+   "linked": false,
+   "partial": false,
+   "match": true
+  },
+  {
+   "sec": "을구",
+   "no": "2-1",
+   "purpose": "2번근저당권가처분",
+   "struck": false,
+   "linked": false,
+   "partial": false,
+   "match": true
+  }
+ ],
+ "name_changes": {},
+ "owner_in_mortgage_debtors": [
+  "가상삼"
+ ],
+ "view_age_days": 51,
+ "view_warn_3m": false,
+ "title_line": "[집합건물] 가상도 시험시 견본구 모의동 500 테스트아파트 제101동 제5층 제502호",
+ "lists": {},
+ "gap_limit_purposes": [
+  "강제경매개시결정"
+ ]
+}

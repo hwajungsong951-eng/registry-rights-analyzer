@@ -1,0 +1,196 @@
+{
+ "type": "토지",
+ "title_line": "[토지] 가상도 시험시 연습면 연습리 12",
+ "view_dates": [
+  "2026.11.20."
+ ],
+ "producer": null,
+ "pages": null,
+ "owner_auto": [
+  {
+   "name": "가상일",
+   "id": "010203-*******",
+   "role": "소유자",
+   "share": null,
+   "current_name": "가상일",
+   "is_corp": false
+  }
+ ],
+ "owner_summary": [
+  {
+   "name": "가상일",
+   "role": "소유자",
+   "id": "010203-*******",
+   "share": "단독소유",
+   "addr": "가상도 시험시 예시로 9",
+   "rank": "2"
+  }
+ ],
+ "properties": [
+  {
+   "kind": "land",
+   "address": "가상도 시험시 연습면 연습리 12",
+   "category": "목장용지",
+   "area": 826.0,
+   "title_no": "2",
+   "title_rows": 2,
+   "title_struck": [
+    "1"
+   ]
+  }
+ ],
+ "mortgages_valid": [
+  {
+   "no": "3",
+   "settle": "2026-03-05",
+   "amount": 300000000,
+   "debtor": "가상일",
+   "debtor_current": "가상일",
+   "creditor": "주식회사테스트은행",
+   "creditor_id": "990000-0000001",
+   "list_no": "2026-100",
+   "notes": [
+    "최고액변경 240000000→300000000 (부기 3-1)"
+   ],
+   "creditor_history": []
+  },
+  {
+   "no": "4",
+   "settle": "2026-09-01",
+   "amount": 500000000,
+   "debtor": "가상일",
+   "debtor_current": "가상일",
+   "creditor": "테스트사료주식회사",
+   "creditor_id": "990000-0000003",
+   "list_no": null,
+   "notes": [],
+   "creditor_history": []
+  }
+ ],
+ "excluded": [
+  "1"
+ ],
+ "gap_limits": [
+  "2-1",
+  "3"
+ ],
+ "gap_limit_purposes": [
+  "가압류"
+ ],
+ "strike_audit": [
+  [
+   "갑구",
+   "1",
+   false,
+   false,
+   false
+  ],
+  [
+   "갑구",
+   "2",
+   false,
+   false,
+   true
+  ],
+  [
+   "갑구",
+   "2-1",
+   false,
+   false,
+   false
+  ],
+  [
+   "갑구",
+   "3",
+   false,
+   false,
+   false
+  ],
+  [
+   "을구",
+   "1",
+   true,
+   true,
+   false
+  ],
+  [
+   "을구",
+   "2",
+   false,
+   false,
+   false
+  ],
+  [
+   "을구",
+   "3",
+   false,
+   false,
+   false
+  ],
+  [
+   "을구",
+   "3-1",
+   false,
+   false,
+   false
+  ],
+  [
+   "을구",
+   "4",
+   false,
+   false,
+   false
+  ]
+ ],
+ "summary_sets": {
+  "1": [
+   "3"
+  ],
+  "2": [
+   "3",
+   "3-1",
+   "4"
+  ]
+ },
+ "derived_extra_not_in_summary": {
+  "갑구": [
+   "2-1"
+  ]
+ },
+ "lists": {
+  "2026-50": {
+   "rows": 2,
+   "active": 0,
+   "match": [
+    [
+     "1",
+     "소멸"
+    ]
+   ],
+   "active_texts": []
+  },
+  "2026-100": {
+   "rows": 4,
+   "active": 3,
+   "match": [
+    [
+     "1",
+     "유효"
+    ]
+   ],
+   "active_texts": [
+    "[토지]가상도시험시연습면연습리12",
+    "[토지]가상도시험시연습면연습리12-1",
+    "[건물]가상도시험시연습면연습리12가동"
+   ]
+  }
+ },
+ "name_changes": {},
+ "warnings": [
+  "W07",
+  "W16",
+  "W21"
+ ],
+ "note": "쪽 걸침(을구 1번·공동담보목록 행) / 벡터 말소선(빨강 0.55pt) / 갑구 소유권 주소줄 부분선+주소변경 부기 / 한글 금액 / 최고액변경 부기 / 당사형 근저당(테스트사료) 일반 취급 / 목록 2026-100: 제출 PDF(연습리 12)가 유효 행으로 존재, 12-1·13·가동은 미제출 → W07",
+ "file": "F01_토지_벡터말소.pdf"
+}

@@ -1,0 +1,178 @@
+{
+ "file": "F08_토지_래스터말소_3개월초과.pdf",
+ "type": "토지",
+ "pages": 3,
+ "producer": "Microsoft: Print To PDF",
+ "view_dates": [
+  "2025.06.10."
+ ],
+ "owner_summary": [
+  {
+   "name": "가상일",
+   "role": "소유자",
+   "id": "010203-*******",
+   "share": "단독소유",
+   "addr": "가상도 시험시 예시로 1",
+   "rank": "1"
+  }
+ ],
+ "owner_gap": {
+  "no": "1",
+  "purpose": "소유권이전",
+  "parties": [
+   {
+    "role": "소유자",
+    "name": "가상일",
+    "id": "010203-*******",
+    "addr": "가상도 시험시 예시로 1",
+    "share": null
+   }
+  ],
+  "raw": "소유자 가상일 010203-******* 가상도 시험시 예시로 1"
+ },
+ "owner_auto": [
+  {
+   "name": "가상일",
+   "id": "010203-*******",
+   "role": "소유자",
+   "share": null,
+   "current_name": "가상일",
+   "is_corp": false
+  }
+ ],
+ "properties": [
+  {
+   "kind": "land",
+   "address": "가상도 시험시 연습면 연습리 12-1",
+   "category": "대",
+   "area": 495.0,
+   "title_no": "2",
+   "title_rows": 2,
+   "title_struck": [
+    "1"
+   ]
+  }
+ ],
+ "mortgages_all": [
+  {
+   "no": "1",
+   "settle": "2025-02-10",
+   "amount": 100000000,
+   "amount_kind": "digit",
+   "debtor": "가상일",
+   "creditor": "가상오",
+   "creditor_id": "080808-*******",
+   "list_no": null,
+   "struck": true,
+   "linked": true,
+   "notes": [],
+   "debtor_current": "가상일"
+  },
+  {
+   "no": "3",
+   "settle": "2025-05-02",
+   "amount": 200000000,
+   "amount_kind": "digit",
+   "debtor": "가상일",
+   "creditor": "테스트농업협동조합",
+   "creditor_id": "990000-0000002",
+   "list_no": null,
+   "struck": false,
+   "linked": false,
+   "notes": [],
+   "debtor_current": "가상일"
+  }
+ ],
+ "mortgages_valid": [
+  {
+   "no": "3",
+   "settle": "2025-05-02",
+   "amount": 200000000,
+   "amount_kind": "digit",
+   "debtor": "가상일",
+   "creditor": "테스트농업협동조합",
+   "creditor_id": "990000-0000002",
+   "list_no": null,
+   "struck": false,
+   "linked": false,
+   "notes": [],
+   "debtor_current": "가상일"
+  }
+ ],
+ "mortgage_log_excluded": [
+  {
+   "no": "1",
+   "settle": "2025-02-10",
+   "amount": 100000000,
+   "amount_kind": "digit",
+   "debtor": "가상일",
+   "creditor": "가상오",
+   "creditor_id": "080808-*******",
+   "list_no": null,
+   "struck": true,
+   "linked": true,
+   "notes": [],
+   "debtor_current": "가상일"
+  }
+ ],
+ "gap_limits": [],
+ "derived_valid": {
+  "갑구": [],
+  "을구": [
+   "3"
+  ]
+ },
+ "summary_sets": {
+  "1": [],
+  "2": [
+   "3"
+  ]
+ },
+ "strike_audit": [
+  {
+   "sec": "갑구",
+   "no": "1",
+   "purpose": "소유권이전",
+   "struck": false,
+   "linked": false,
+   "partial": false,
+   "match": true
+  },
+  {
+   "sec": "을구",
+   "no": "1",
+   "purpose": "근저당권설정",
+   "struck": true,
+   "linked": true,
+   "partial": false,
+   "match": true
+  },
+  {
+   "sec": "을구",
+   "no": "2",
+   "purpose": "1번근저당권설정등기말소",
+   "struck": false,
+   "linked": false,
+   "partial": false,
+   "match": true
+  },
+  {
+   "sec": "을구",
+   "no": "3",
+   "purpose": "근저당권설정",
+   "struck": false,
+   "linked": false,
+   "partial": false,
+   "match": true
+  }
+ ],
+ "name_changes": {},
+ "owner_in_mortgage_debtors": [
+  "가상일"
+ ],
+ "view_age_days": 543,
+ "view_warn_3m": true,
+ "title_line": "[토지] 가상도 시험시 연습면 연습리 12-1",
+ "lists": {},
+ "gap_limit_purposes": []
+}

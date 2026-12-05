@@ -1,0 +1,522 @@
+[
+ {
+  "title": "가상육",
+  "key": [
+   "P",
+   "가상육",
+   "111111"
+  ],
+  "files": [
+   "stress"
+  ],
+  "asof": "2026.11.30.",
+  "mortgages": [
+   {
+    "creditor": "주식회사테스트은행",
+    "creditor_id": "990000-0000000",
+    "amount": 100000000,
+    "debtor": "가상육",
+    "first": "2025-01-05",
+    "files": [],
+    "notes": [],
+    "idx": 0,
+    "amountK": 100000,
+    "header": "주식회사테스트은행\n금100,000천원\n채무자:가상육\n(2025.01.05)"
+   },
+   {
+    "creditor": "테스트농업협동조합",
+    "creditor_id": "990000-0000001",
+    "amount": 150000000,
+    "debtor": "가상육",
+    "first": "2025-02-06",
+    "files": [],
+    "notes": [],
+    "idx": 1,
+    "amountK": 150000,
+    "header": "테스트농업협동조합\n금150,000천원\n채무자:가상육\n(2025.02.06)"
+   },
+   {
+    "creditor": "테스트사료주식회사",
+    "creditor_id": "990000-0000002",
+    "amount": 200000000,
+    "debtor": "가상육",
+    "first": "2025-03-07",
+    "files": [],
+    "notes": [],
+    "idx": 2,
+    "amountK": 200000,
+    "header": "테스트사료주식회사\n금200,000천원\n채무자:가상육\n(2025.03.07)"
+   },
+   {
+    "creditor": "주식회사테스트캐피탈",
+    "creditor_id": "990000-0000003",
+    "amount": 250000000,
+    "debtor": "가상육",
+    "first": "2025-04-08",
+    "files": [],
+    "notes": [],
+    "idx": 3,
+    "amountK": 250000,
+    "header": "주식회사테스트캐피탈\n금250,000천원\n채무자:가상육\n(2025.04.08)"
+   },
+   {
+    "creditor": "가상오",
+    "creditor_id": "990000-0000004",
+    "amount": 300000000,
+    "debtor": "가상육",
+    "first": "2025-05-09",
+    "files": [],
+    "notes": [],
+    "idx": 4,
+    "amountK": 300000,
+    "header": "가상오\n금300,000천원\n채무자:가상육\n(2025.05.09)"
+   },
+   {
+    "creditor": "테스트신용협동조합",
+    "creditor_id": "990000-0000005",
+    "amount": 350000000,
+    "debtor": "가상육",
+    "first": "2025-06-10",
+    "files": [],
+    "notes": [],
+    "idx": 5,
+    "amountK": 350000,
+    "header": "테스트신용협동조합\n금350,000천원\n채무자:가상육\n(2025.06.10)"
+   }
+  ],
+  "land": [
+   {
+    "src": "stress",
+    "address": "가상도 시험시 스트레스리 1",
+    "category": "전",
+    "area": 100.0,
+    "marks": [
+     0
+    ],
+    "remark": "",
+    "owner": "가상육"
+   },
+   {
+    "src": "stress",
+    "address": "가상도 시험시 스트레스리 2",
+    "category": "답",
+    "area": 101.0,
+    "marks": [
+     1,
+     2
+    ],
+    "remark": "",
+    "owner": "가상육"
+   },
+   {
+    "src": "stress",
+    "address": "가상도 시험시 스트레스리 3",
+    "category": "전",
+    "area": 102.0,
+    "marks": [
+     2,
+     3
+    ],
+    "remark": "",
+    "owner": "가상육"
+   },
+   {
+    "src": "stress",
+    "address": "가상도 시험시 스트레스리 4",
+    "category": "답",
+    "area": 103.0,
+    "marks": [
+     0
+    ],
+    "remark": "",
+    "owner": "가상육"
+   },
+   {
+    "src": "stress",
+    "address": "가상도 시험시 스트레스리 5",
+    "category": "전",
+    "area": 104.0,
+    "marks": [
+     4,
+     5
+    ],
+    "remark": "",
+    "owner": "가상육"
+   },
+   {
+    "src": "stress",
+    "address": "가상도 시험시 스트레스리 6",
+    "category": "답",
+    "area": 105.0,
+    "marks": [
+     5,
+     0
+    ],
+    "remark": "",
+    "owner": "가상육"
+   },
+   {
+    "src": "stress",
+    "address": "가상도 시험시 스트레스리 7",
+    "category": "전",
+    "area": 106.0,
+    "marks": [
+     0
+    ],
+    "remark": "",
+    "owner": "가상육"
+   },
+   {
+    "src": "stress",
+    "address": "가상도 시험시 스트레스리 8",
+    "category": "답",
+    "area": 107.0,
+    "marks": [
+     1,
+     2
+    ],
+    "remark": "",
+    "owner": "가상육"
+   },
+   {
+    "src": "stress",
+    "address": "가상도 시험시 스트레스리 9",
+    "category": "전",
+    "area": 108.0,
+    "marks": [
+     2,
+     3
+    ],
+    "remark": "",
+    "owner": "가상육"
+   },
+   {
+    "src": "stress",
+    "address": "가상도 시험시 스트레스리 10",
+    "category": "답",
+    "area": 109.0,
+    "marks": [
+     0
+    ],
+    "remark": "",
+    "owner": "가상육"
+   },
+   {
+    "src": "stress",
+    "address": "가상도 시험시 스트레스리 11",
+    "category": "전",
+    "area": 110.0,
+    "marks": [
+     4,
+     5
+    ],
+    "remark": "",
+    "owner": "가상육"
+   },
+   {
+    "src": "stress",
+    "address": "가상도 시험시 스트레스리 12",
+    "category": "답",
+    "area": 111.0,
+    "marks": [
+     5,
+     0
+    ],
+    "remark": "",
+    "owner": "가상육"
+   }
+  ],
+  "building": [
+   {
+    "src": "stress",
+    "first": true,
+    "address": "가상도 시험시 스트레스리 1 동1",
+    "struct": "철골구조 판넬지붕 1층",
+    "area": 50.0,
+    "marks": [
+     0
+    ],
+    "remark": "제한 시험",
+    "owner": "가상육"
+   },
+   {
+    "src": "stress",
+    "first": true,
+    "address": "가상도 시험시 스트레스리 2 동2",
+    "struct": "철골구조 판넬지붕 1층",
+    "area": 51.0,
+    "marks": [
+     1
+    ],
+    "remark": "",
+    "owner": "가상육"
+   },
+   {
+    "src": "stress",
+    "first": true,
+    "address": "가상도 시험시 스트레스리 3 동3",
+    "struct": "철골구조 판넬지붕 1층",
+    "area": 52.0,
+    "marks": [
+     2
+    ],
+    "remark": "",
+    "owner": "가상육"
+   },
+   {
+    "src": "stress",
+    "first": true,
+    "address": "가상도 시험시 스트레스리 4 동4",
+    "struct": "철골구조 판넬지붕 1층",
+    "area": 53.0,
+    "marks": [
+     3
+    ],
+    "remark": "",
+    "owner": "가상육"
+   },
+   {
+    "src": "stress",
+    "first": true,
+    "address": "가상도 시험시 스트레스리 5 동5",
+    "struct": "철골구조 판넬지붕 1층",
+    "area": 54.0,
+    "marks": [
+     4
+    ],
+    "remark": "",
+    "owner": "가상육"
+   },
+   {
+    "src": "stress",
+    "first": true,
+    "address": "가상도 시험시 스트레스리 6 동6",
+    "struct": "철골구조 판넬지붕 1층",
+    "area": 55.0,
+    "marks": [
+     5
+    ],
+    "remark": "",
+    "owner": "가상육"
+   },
+   {
+    "src": "stress",
+    "first": true,
+    "address": "가상도 시험시 스트레스리 7 동7",
+    "struct": "철골구조 판넬지붕 1층",
+    "area": 56.0,
+    "marks": [
+     0
+    ],
+    "remark": "",
+    "owner": "가상육"
+   },
+   {
+    "src": "stress",
+    "first": true,
+    "address": "가상도 시험시 스트레스리 8 동8",
+    "struct": "철골구조 판넬지붕 1층",
+    "area": 57.0,
+    "marks": [
+     1
+    ],
+    "remark": "",
+    "owner": "가상육"
+   },
+   {
+    "src": "stress",
+    "first": true,
+    "address": "가상도 시험시 스트레스리 9 동9",
+    "struct": "철골구조 판넬지붕 1층",
+    "area": 58.0,
+    "marks": [
+     2
+    ],
+    "remark": "",
+    "owner": "가상육"
+   },
+   {
+    "src": "stress",
+    "first": true,
+    "address": "가상도 시험시 스트레스리 10 동10",
+    "struct": "철골구조 판넬지붕 1층",
+    "area": 59.0,
+    "marks": [
+     3
+    ],
+    "remark": "",
+    "owner": "가상육"
+   },
+   {
+    "src": "stress",
+    "first": true,
+    "address": "가상도 시험시 스트레스리 11 동11",
+    "struct": "철골구조 판넬지붕 1층",
+    "area": 60.0,
+    "marks": [
+     4
+    ],
+    "remark": "",
+    "owner": "가상육"
+   },
+   {
+    "src": "stress",
+    "first": true,
+    "address": "가상도 시험시 스트레스리 12 동12",
+    "struct": "철골구조 판넬지붕 1층",
+    "area": 61.0,
+    "marks": [
+     5
+    ],
+    "remark": "",
+    "owner": "가상육"
+   },
+   {
+    "src": "stress",
+    "first": true,
+    "address": "가상도 시험시 스트레스리 13 동13",
+    "struct": "철골구조 판넬지붕 1층",
+    "area": 62.0,
+    "marks": [
+     0
+    ],
+    "remark": "",
+    "owner": "가상육"
+   },
+   {
+    "src": "stress",
+    "first": true,
+    "address": "가상도 시험시 스트레스리 14 동14",
+    "struct": "철골구조 판넬지붕 1층",
+    "area": 63.0,
+    "marks": [
+     1
+    ],
+    "remark": "",
+    "owner": "가상육"
+   },
+   {
+    "src": "stress",
+    "first": true,
+    "address": "가상도 시험시 스트레스리 15 동15",
+    "struct": "철골구조 판넬지붕 1층",
+    "area": 64.0,
+    "marks": [
+     2
+    ],
+    "remark": "",
+    "owner": "가상육"
+   },
+   {
+    "src": "stress",
+    "first": true,
+    "address": "가상도 시험시 스트레스리 16 동16",
+    "struct": "철골구조 판넬지붕 1층",
+    "area": 65.0,
+    "marks": [
+     3
+    ],
+    "remark": "",
+    "owner": "가상육"
+   },
+   {
+    "src": "stress",
+    "first": true,
+    "address": "가상도 시험시 스트레스리 17 동17",
+    "struct": "철골구조 판넬지붕 1층",
+    "area": 66.0,
+    "marks": [
+     4
+    ],
+    "remark": "",
+    "owner": "가상육"
+   },
+   {
+    "src": "stress",
+    "first": true,
+    "address": "가상도 시험시 스트레스리 18 동18",
+    "struct": "철골구조 판넬지붕 1층",
+    "area": 67.0,
+    "marks": [
+     5
+    ],
+    "remark": "",
+    "owner": "가상육"
+   },
+   {
+    "src": "stress",
+    "first": true,
+    "address": "가상도 시험시 스트레스리 19 동19",
+    "struct": "철골구조 판넬지붕 1층",
+    "area": 68.0,
+    "marks": [
+     0
+    ],
+    "remark": "",
+    "owner": "가상육"
+   },
+   {
+    "src": "stress",
+    "first": true,
+    "address": "가상도 시험시 스트레스리 20 동20",
+    "struct": "철골구조 판넬지붕 1층",
+    "area": 69.0,
+    "marks": [
+     1
+    ],
+    "remark": "",
+    "owner": "가상육"
+   },
+   {
+    "src": "stress",
+    "first": true,
+    "address": "가상도 시험시 스트레스리 21 동21",
+    "struct": "철골구조 판넬지붕 1층",
+    "area": 70.0,
+    "marks": [
+     2
+    ],
+    "remark": "",
+    "owner": "가상육"
+   },
+   {
+    "src": "stress",
+    "first": true,
+    "address": "가상도 시험시 스트레스리 22 동22",
+    "struct": "철골구조 판넬지붕 1층",
+    "area": 71.0,
+    "marks": [
+     3
+    ],
+    "remark": "",
+    "owner": "가상육"
+   },
+   {
+    "src": "stress",
+    "first": true,
+    "address": "가상도 시험시 스트레스리 23 동23",
+    "struct": "철골구조 판넬지붕 1층",
+    "area": 72.0,
+    "marks": [
+     4
+    ],
+    "remark": "",
+    "owner": "가상육"
+   },
+   {
+    "src": "stress",
+    "first": true,
+    "address": "가상도 시험시 스트레스리 24 동24",
+    "struct": "철골구조 판넬지붕 1층",
+    "area": 73.0,
+    "marks": [
+     5
+    ],
+    "remark": "",
+    "owner": "가상육"
+   }
+  ],
+  "warnings": [],
+  "related": []
+ }
+]
