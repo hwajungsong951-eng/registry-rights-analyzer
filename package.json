@@ -18,6 +18,7 @@
     "pdfjs-dist": "6.5.438"
   },
   "devDependencies": {
+    "@napi-rs/canvas": "1.2.1",
     "esbuild": "0.28.2"
   }
 }

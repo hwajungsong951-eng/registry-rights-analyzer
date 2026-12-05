@@ -36,15 +36,27 @@ const ALLOWED_URLS = [
   { re: /^https:\/\/foo\.bar$/, reason: 'pdf.js URL 해석 기준' },
   { re: /^http:\/\/example\.com$/, reason: 'pdf.js URL 해석 기준' },
   { re: /^http:\/\/\$\{/, reason: 'pdf.js URL 해석 기준(템플릿)' },
+
+  // [TEST] pdf.js에 번들된 core-js 의 URL 파서 자체 시험 문자열 (요청 아님)
+  { re: /^https:\/\/a(?:[/@#$]|$)/, reason: 'core-js URL 파서 자체 시험' },
+  { re: /^https:\/\/x$/, reason: 'core-js URL 파서 자체 시험' },
 ];
 
 const FORBIDDEN_SOURCE_PATTERNS = [
-  { re: /\bfetch\s*\(/, label: 'fetch(' },
+  // 전역 fetch 호출. `async fetch(...)` 메서드 정의와 `obj.fetch(...)` 인터페이스 호출은 제외한다.
+  { re: /(?<!async\s)(?<![\w$.])fetch\s*\(/, label: 'fetch(' },
   { re: /\bXMLHttpRequest\b/, label: 'XMLHttpRequest' },
   { re: /\bWebSocket\b/, label: 'WebSocket' },
   { re: /\bsendBeacon\b/, label: 'sendBeacon' },
-  { re: /\bimport\s*\(/, label: 'import(' },
+  { re: /(?<![\w$.])import\s*\(/, label: 'import(' },
 ];
+
+/** 주석을 지운다(문자열 안의 //, /* 는 고려하지 않는 단순 검사용). */
+function stripComments(text) {
+  return text
+    .replace(/\/\*[\s\S]*?\*\//g, (match) => match.replace(/[^\n]/g, ''))
+    .replace(/(^|[^:])\/\/.*$/gm, '$1');
+}
 
 async function walk(dir) {
   const out = [];
@@ -108,7 +120,7 @@ async function checkSources() {
     const rel = normalize(file);
     if (rel === NETWORK_MODULE.split(path.sep).join('/')) continue;
     const text = await fs.readFile(file, 'utf8');
-    const lines = text.split(/\r?\n/);
+    const lines = stripComments(text).split(/\r?\n/);
     lines.forEach((line, index) => {
       for (const { re, label } of FORBIDDEN_SOURCE_PATTERNS) {
         if (re.test(line)) {

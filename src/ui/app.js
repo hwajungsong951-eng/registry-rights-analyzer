@@ -1,7 +1,9 @@
-// DOM 어댑터 겸 최소 화면 (P0)
+// DOM 어댑터 겸 최소 화면 (P0/P1)
 import templateBase64 from '../../template_blank.xlsx';
 import { strings } from './strings.js';
-import { readPdfFirstPage } from '../pdf/adapter.js';
+import { readPdfFirstPage, ensurePdfWorker } from '../pdf/adapter.js';
+import { pdfWorkerSource } from '../pdf/worker-source.js';
+import { offlineBinaryDataFactoryClass } from '../pdf/offline-assets.js';
 import { readWorkbook, getSheetNames } from '../excel/reader.js';
 
 function base64ToBytes(base64) {
@@ -45,7 +47,9 @@ async function handlePdfFile(file, statusEl, linesEl) {
   linesEl.hidden = true;
   try {
     const data = new Uint8Array(await file.arrayBuffer());
-    const { pages, firstPageLines } = await readPdfFirstPage(data);
+    const { pages, firstPageLines } = await readPdfFirstPage(data, {
+      BinaryDataFactory: offlineBinaryDataFactoryClass,
+    });
     renderPdfResult(linesEl, statusEl, pages, firstPageLines);
   } catch (error) {
     linesEl.hidden = true;
@@ -83,6 +87,7 @@ async function loadDefaultTemplate(container) {
 }
 
 export function initApp(doc = document) {
+  ensurePdfWorker(pdfWorkerSource);
   const pdfInput = doc.getElementById('pdf-input');
   const pdfStatus = doc.getElementById('pdf-status');
   const pdfOutput = doc.getElementById('pdf-output');
