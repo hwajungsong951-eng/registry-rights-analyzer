@@ -138,7 +138,6 @@ test('ZIP 안 xlsx 5개가 P6 정답 셀(수식·값·병합·배율)과 일치'
 });
 
 test('격리: 정상 7개는 그대로 처리되고 E01·E02·예외 1개는 FAILED, 예외 전파 0', async () => {
-  const empty = new Uint8Array();
   const partialWords = [{ text: '고유번호', x0: 24, x1: 60, top: 100, bottom: 110, size: 10 }];
   for (let i = 0; i < 60; i += 1) {
     partialWords.push({
@@ -152,9 +151,9 @@ test('격리: 정상 7개는 그대로 처리되고 E01·E02·예외 1개는 FAI
   }
   const injected = [
     ...normalNames.slice(0, 7).map(file),
-    { name: '스캔_빈.pdf', data: empty },
-    { name: '일부사항.pdf', data: empty },
-    { name: '예외.pdf', data: empty },
+    { name: '스캔_빈.pdf', data: new Uint8Array([0x25, 0x50, 0x41]) },
+    { name: '일부사항.pdf', data: new Uint8Array([0x25, 0x50, 0x42]) },
+    { name: '예외.pdf', data: new Uint8Array([0x25, 0x50, 0x43]) },
   ];
   const readPdf = async (bytes, meta) => {
     if (meta.name.startsWith('스캔')) {

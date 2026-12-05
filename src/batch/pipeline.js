@@ -50,6 +50,14 @@ async function fileBytes(entry) {
   return toBytes(entry);
 }
 
+/** 파일 내용 SHA-256. crypto.subtle 이 없으면 null(이름 기준으로만 중복 판정). */
+async function fileDigest(bytes) {
+  const subtle = globalThis.crypto && globalThis.crypto.subtle;
+  if (!subtle) return null;
+  const digest = await subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 const isPrintToPdf = (producer) => compact(producer).toLowerCase().includes('printtopdf');
 
 const A4_WIDTH = 595.276;
@@ -310,8 +318,8 @@ function failedResult(no, name, code, stats) {
   };
 }
 
-async function processFile(entry, index, context) {
-  const name = fileName(entry, index);
+async function processFile(entry, index, context, prepared = {}) {
+  const name = prepared.name || fileName(entry, index);
   const key = keyOf(name);
   const no = index + 1;
   const stats = {
@@ -322,7 +330,7 @@ async function processFile(entry, index, context) {
     strikes: { ...STRIKE_ZERO },
   };
   try {
-    const bytes = await fileBytes(entry);
+    const bytes = prepared.bytes !== undefined ? prepared.bytes : await fileBytes(entry);
     const model = await context.readPdf(bytes, { name });
     if (!model || !Array.isArray(model.pages)) throw new Error('PageModel 이 없습니다.');
     model.file = name;
@@ -472,23 +480,47 @@ export async function runBatch(files, options = {}) {
   const processed = [];
   let cancelled = false;
   const seen = new Map();
+  const usedKeys = new Set();
+  const keyCounts = new Map();
   const queue = [];
   const duplicates = [];
   for (let index = 0; index < list.length; index += 1) {
-    const name = fileName(list[index], index);
-    const key = keyOf(name);
-    if (seen.has(key)) {
+    const originalName = fileName(list[index], index);
+    const bytes = await fileBytes(list[index]);
+    // P9 보완: 파일명이 아니라 내용 SHA-256 으로 중복을 판정한다.
+    const digest = await fileDigest(bytes);
+    const dedupeKey = digest ? `sha256:${digest}` : `name:${keyOf(originalName)}`;
+    if (seen.has(dedupeKey)) {
       duplicates.push({
         no: index + 1,
-        file: key,
-        firstNo: seen.get(key),
+        file: keyOf(originalName),
+        firstNo: seen.get(dedupeKey),
         code: 'W27',
         message: '중복 업로드',
       });
       continue;
     }
-    seen.set(key, index + 1);
-    queue.push({ entry: list[index], index });
+    seen.set(dedupeKey, index + 1);
+
+    // 이름은 같지만 내용이 다른 파일은 결과 키가 겹치지 않도록 `~2`를 붙인다.
+    let name = originalName;
+    let key = keyOf(name);
+    if (usedKeys.has(key)) {
+      const base = key;
+      let suffix = (keyCounts.get(base) || 1) + 1;
+      let candidate = `${base}~${suffix}`;
+      while (usedKeys.has(candidate)) {
+        suffix += 1;
+        candidate = `${base}~${suffix}`;
+      }
+      keyCounts.set(base, suffix);
+      key = candidate;
+      name = /\.pdf$/i.test(originalName)
+        ? originalName.replace(/\.pdf$/i, `~${suffix}.pdf`)
+        : `${originalName}~${suffix}`;
+    }
+    usedKeys.add(key);
+    queue.push({ entry: list[index], index, name, bytes });
   }
 
   for (let q = 0; q < queue.length; q += 1) {
@@ -496,8 +528,8 @@ export async function runBatch(files, options = {}) {
       cancelled = true;
       break;
     }
-    const { entry, index } = queue[q];
-    const result = await processFile(entry, index, context);
+    const { entry, index, name, bytes } = queue[q];
+    const result = await processFile(entry, index, context, { name, bytes });
     processed.push(result);
     if (typeof options.onProgress === 'function') {
       options.onProgress({ done: q + 1, total: queue.length, no: result.record.no, file: result.record.file });

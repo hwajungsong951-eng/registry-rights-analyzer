@@ -143,6 +143,41 @@ test('e2e 오류 3: 중복 업로드는 W27로 보고하고 1번만 처리', asy
   assert.equal(result.report.sheets.length, 1);
 });
 
+test('e2e 오류 3-1: 파일명이 달라도 내용이 같으면(=SHA-256) W27 중복', async () => {
+  const bytes = fs.readFileSync(path.join(pdfDir, normalNames[0]));
+  const result = await runBatch(
+    [file('첫번째.pdf', bytes), file('두번째.pdf', bytes)],
+    {
+      template: templateBuf,
+      mapping,
+      runDate: RUN_DATE,
+      createCanvas,
+    },
+  );
+  assert.equal(result.report.duplicates.length, 1);
+  assert.equal(result.report.duplicates[0].code, 'W27');
+  assert.equal(result.report.duplicates[0].file, '두번째');
+  assert.equal(result.report.duplicates[0].firstNo, 1);
+  assert.equal(result.report.fileList.length, 1);
+});
+
+test('e2e 오류 3-2: 파일명이 같아도 내용이 다르면 중복이 아니고 둘 다 처리', async () => {
+  const first = fs.readFileSync(path.join(pdfDir, normalNames[0]));
+  const second = fs.readFileSync(path.join(pdfDir, normalNames[1]));
+  const result = await runBatch(
+    [file('같은이름.pdf', first), file('같은이름.pdf', second)],
+    {
+      template: templateBuf,
+      mapping,
+      runDate: RUN_DATE,
+      createCanvas,
+    },
+  );
+  assert.equal(result.report.duplicates.length, 0);
+  assert.equal(result.report.fileList.length, 2);
+  assert.equal(Object.keys(result.report.files).length, 2);
+});
+
 test('e2e 오류 4: 양식 변조는 E07로 시작 중단', async () => {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(templateBuf);
