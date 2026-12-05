@@ -121,7 +121,7 @@ function isClosedRect(points, commands) {
  * @param {number} pageNo
  */
 async function readPage(page, pageNo) {
-  // TODO(확인 필요): 회전(Rotate) 페이지는 viewport 회전행렬을 좌표에 반영해야 한다. 픽스처는 회전 0.
+  // TODO(P9): 회전(Rotate) 페이지는 viewport 회전행렬을 좌표에 반영해야 한다. 픽스처는 회전 0.
   const viewport = page.getViewport({ scale: 1 });
   const W = viewport.width;
   const H = viewport.height;
@@ -233,7 +233,7 @@ async function readPage(page, pageNo) {
       case 'constructPath': {
         const paintOp = args[0];
         const commands = decodePath(args[1]);
-        // TODO(확인 필요): 곡선(curveTo/quadratic)은 직선 근사하지 않고 건너뛴다. 등기부 표는 직선만 쓴다.
+        // TODO(P9): 곡선(curveTo/quadratic)은 직선 근사하지 않고 건너뛴다. 등기부 표는 직선만 쓴다.
         const points = commands
           .filter((c) => c[0] === 0 || c[0] === 1)
           .map((c) => applyMatrix(ctm, c[1], c[2]));
