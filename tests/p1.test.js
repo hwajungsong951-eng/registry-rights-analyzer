@@ -10,6 +10,7 @@ import { pdfToPageModel } from '../src/pdf/adapter.js';
 import { buildZones, pyRound } from '../src/pdf/layout.js';
 import { buildRedMask, lineRedRatio, renderPageRaster, findDarkVerticalRuns, rasterVlinesFromPage } from '../src/pdf/raster.js';
 import { OfflineBinaryDataFactory, createOfflineBinaryDataFactoryClass, KOREAN_CMAP_FILES, STANDARD_FONT_FILES } from '../src/pdf/cmap.js';
+import { makeMoveTextPdf } from './helpers/minimalPdf.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const pdfDir = path.join(root, 'fixtures', 'pdf');
@@ -311,4 +312,18 @@ test('비내장 한글 폰트(UniKS-UCS2-H) PDF가 오프라인 CMap으로 읽�
   const text = model.pages[0].words.map((w) => w.text).join('');
   assert.equal(text, '가나다', 'CMap을 통해 한글 텍스트가 복원되어야 한다.');
   assert.ok(requested.includes('UniKS-UCS2-H.bcmap'), `CMap 요청: ${requested.join(',')}`);
+});
+
+test('moveText(Td)로 배치된 PDF도 텍스트 좌표를 올바르게 읽는다', async () => {
+  // 실제 인터넷등기소 PDF 는 Tm 대신 BT/Td 로 줄을 배치한다. 이 경로가 무시되면
+  // 모든 글자가 y=0 근처로 몰려 표 구역을 찾지 못한다(E04).
+  const data = makeMoveTextPdf([
+    { text: 'HELLO', x: 100, y: 700, size: 12 },
+    { text: 'WORLD', x: 100, y: 680, size: 12 },
+  ]);
+  const model = await pdfToPageModel(data);
+  const words = model.pages[0].words;
+  assert.deepEqual(words.map((w) => w.text), ['HELLO', 'WORLD']);
+  assert.ok(Math.abs(words[0].top - (841.89 - 700 - 0.8 * 12)) < 1.5, `첫 줄 top: ${words[0].top}`);
+  assert.ok(Math.abs(words[1].top - (841.89 - 680 - 0.8 * 12)) < 1.5, `둘째 줄 top: ${words[1].top}`);
 });

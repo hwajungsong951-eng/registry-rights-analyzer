@@ -145,6 +145,7 @@ async function readPage(page, pageNo) {
   let ctm = IDENTITY.slice();
   const stack = [];
   let textMatrix = IDENTITY.slice();
+  let leading = 0;
   let fontSize = 0;
   let charSpacing = 0;
   let wordSpacing = 0;
@@ -181,8 +182,23 @@ async function readPage(page, pageNo) {
       case 'transform':
         ctm = multiply(ctm, toMatrix(args));
         break;
+      case 'beginText':
+        // BT 는 텍스트/줄 행렬을 단위행렬로 초기화한다(실제 PDF 는 moveText 를 쓴다).
+        textMatrix = IDENTITY.slice();
+        break;
       case 'setTextMatrix':
         textMatrix = toMatrix(args);
+        break;
+      case 'moveText':
+        // Td: 현재 줄 행렬 기준으로 이동한다.
+        textMatrix = multiply(textMatrix, [1, 0, 0, 1, Number(args[0]) || 0, Number(args[1]) || 0]);
+        break;
+      case 'setLeading':
+        leading = Number(args[0]) || 0;
+        break;
+      case 'nextLine':
+        // T*: 다음 줄로 이동한다.
+        textMatrix = multiply(textMatrix, [1, 0, 0, 1, 0, -leading]);
         break;
       case 'setFont':
         fontSize = Number(args[1]) || 0;
