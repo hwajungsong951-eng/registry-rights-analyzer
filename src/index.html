@@ -19,26 +19,51 @@
   .error { color: #cf222e; }
   .ok { color: #1a7f37; }
   .badge { display: inline-block; background: #eef2f6; border-radius: 4px; padding: 2px 8px; margin: 2px 4px 2px 0; font-size: 12px; }
+  .badge.accent { background: #ddf4ff; color: #0969da; }
+  .badge.warn { background: #fff8c5; color: #7d4e00; }
+  button { font: inherit; font-size: 12px; padding: 6px 12px; margin: 8px 6px 0 0; border: 1px solid #d0d7de; border-radius: 6px; background: #f6f8fa; cursor: pointer; }
+  button.primary { background: #1f883d; border-color: #1a7f37; color: #fff; }
+  button:disabled { opacity: .55; cursor: default; }
+  .report-title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .report-title { font-size: 15px; margin: 4px 0 8px; }
+  .mask-toggle { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
+  .report-heading { font-size: 13px; margin: 18px 0 6px; }
+  .report-error { background: #ffebe9; border: 1px solid #ff818266; border-radius: 6px; padding: 10px 12px; color: #cf222e; font-size: 13px; }
+  .report-table { border-collapse: collapse; width: 100%; font-size: 12px; margin-top: 4px; }
+  .report-table th, .report-table td { border: 1px solid #d8dee4; padding: 4px 6px; text-align: left; vertical-align: top; }
+  .report-table th { background: #f6f8fa; font-weight: 600; }
+  .report-list { margin: 4px 0 0; padding-left: 20px; font-size: 12px; }
+  .report-actions { margin-top: 14px; }
+  .manual-row { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #1f2328; margin: 4px 0; }
+  .manual-row select { font: inherit; font-size: 12px; padding: 3px 6px; }
 </style>
 </head>
 <body>
 <h1>등기부 권리분석</h1>
-<div class="sub">오프라인 단일 파일 · PDF 구조 추출 (P1)</div>
+<div class="sub">오프라인 단일 파일 · PDF 여러 개 → 시트별 xlsx ZIP (P7)</div>
 
 <div class="panel">
-  <h2>1. 등기부 PDF (읽기 확인)</h2>
-  <label for="pdf-input">PDF 선택</label>
-  <input id="pdf-input" type="file" accept="application/pdf,.pdf">
+  <h2>1. 등기부 PDF</h2>
+  <label for="pdf-input">PDF 선택 (여러 개)</label>
+  <input id="pdf-input" type="file" accept="application/pdf,.pdf" multiple>
   <div id="pdf-status" class="status">PDF를 선택하세요.</div>
-  <pre id="pdf-output" hidden></pre>
 </div>
 
 <div class="panel">
-  <h2>2. 엑셀 양식 (시트 확인)</h2>
+  <h2>2. 엑셀 양식</h2>
   <label for="xlsx-input">양식 선택 (선택하지 않으면 기본 양식 사용)</label>
   <input id="xlsx-input" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+  <button id="xlsx-default" type="button">기본 양식 사용</button>
   <div id="xlsx-status" class="status">기본 양식을 읽는 중…</div>
   <div id="xlsx-output"></div>
+</div>
+
+<div class="panel">
+  <h2>3. 일괄 처리</h2>
+  <button id="batch-start" type="button" class="primary">분석 시작</button>
+  <button id="batch-cancel" type="button">취소</button>
+  <div id="batch-status" class="status">PDF를 선택하고 분석을 시작하세요.</div>
+  <div id="batch-report"></div>
 </div>
 
 <!--APP_SCRIPT-->

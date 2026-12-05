@@ -5,6 +5,30 @@ export function isFormulaValue(value) {
   return Boolean(value && typeof value === 'object' && (value.formula || value.sharedFormula));
 }
 
+/** 업로드 양식의 핵심 머리글이 기준과 다를 때 화면에 보여줄 문구. */
+export const TEMPLATE_STRUCTURE_MESSAGE = '양식 구조가 달라 기본 양식을 쓰거나 양식을 확인하세요.';
+
+// cell_mapping.json 에 headerChecks 가 없어도 핵심 머리글은 항상 검사한다.
+const DEFAULT_HEADER_CHECKS = [
+  { cell: 'B5', label: '소재지', contains: ['부동산', '소재지'] },
+  { cell: 'C5', label: '구분', contains: ['지목', '구조'] },
+  { cell: 'P5', label: '근저당 머리글', contains: ['설정액', '합계'] },
+  { cell: 'A38', label: '합계 행 라벨', contains: ['건물', '소계'] },
+  { cell: 'A39', label: '합계 행 라벨', contains: ['부동산', '합계'] },
+];
+
+function cellText(value) {
+  if (value == null) return '';
+  if (typeof value === 'string') return value;
+  if (typeof value === 'object' && Array.isArray(value.richText)) {
+    return value.richText.map((part) => part.text || '').join('');
+  }
+  if (typeof value === 'object' && value.result != null) return String(value.result);
+  return String(value);
+}
+
+const compact = (text) => String(text || '').replace(/\s+/g, '');
+
 export function cellListFromRange(range) {
   const [start, end = start] = String(range).split(':');
   const startMatch = /^([A-Z]+)(\d+)$/.exec(start);
@@ -53,14 +77,14 @@ export function inputCellAddresses(mapping) {
 }
 
 /**
- * E07 검증. 입력 칸에 수식이 있으면 시작 중단, 병합이 기준과 다르면 경고.
+ * E07 검증. 입력 칸 수식·핵심 머리글 불일치는 시작 중단, 병합·너비 차이는 경고.
  * @returns {{ok:boolean, problems:object[], warnings:object[]}}
  */
 export function validateTemplate(worksheet, mapping) {
   const problems = [];
   const warnings = [];
   if (!worksheet) {
-    problems.push({ code: 'E07', message: '양식 시트를 찾을 수 없습니다.' });
+    problems.push({ code: 'E07', kind: 'sheet', message: '양식 시트를 찾을 수 없습니다.' });
     return { ok: false, problems, warnings };
   }
 
@@ -69,8 +93,27 @@ export function validateTemplate(worksheet, mapping) {
     if (isFormulaValue(cell.value)) {
       problems.push({
         code: 'E07',
+        kind: 'formula',
         cell: cell.master?.address || address,
         message: `E07: 입력 칸 ${address}에 수식이 있습니다.`,
+      });
+    }
+  }
+
+  // 핵심 머리글(구분·소재지·근저당 머리글·합계 행 라벨)이 다르면 구조 불일치로 중단한다.
+  const headerChecks = Array.isArray(mapping.headerChecks) && mapping.headerChecks.length
+    ? mapping.headerChecks
+    : DEFAULT_HEADER_CHECKS;
+  for (const check of headerChecks) {
+    const text = compact(cellText(worksheet.getCell(check.cell).value));
+    const missing = (check.contains || []).filter((part) => !text.includes(compact(part)));
+    if (missing.length) {
+      problems.push({
+        code: 'E07',
+        kind: 'header',
+        cell: check.cell,
+        label: check.label,
+        message: `E07: 핵심 머리글 ${check.label}(${check.cell})이 기준과 다릅니다.`,
       });
     }
   }
@@ -82,6 +125,19 @@ export function validateTemplate(worksheet, mapping) {
       code: 'MERGE_MISMATCH',
       message: '병합 목록이 cell_mapping.json 과 다릅니다. 업로드한 양식이 다를 수 있습니다.',
     });
+  }
+
+  // 열 너비는 인쇄 모양에만 영향을 주므로 경고만 한다. 숨김 열은 비교하지 않는다.
+  for (const [column, expectedWidth] of Object.entries(mapping.template?.columnWidths || {})) {
+    if (worksheet.getColumn(column).hidden) continue;
+    const actualWidth = worksheet.getColumn(column).width;
+    if (actualWidth == null || Math.abs(actualWidth - expectedWidth) > 0.1) {
+      warnings.push({
+        code: 'WIDTH_MISMATCH',
+        column,
+        message: `열 ${column} 너비가 기준과 다릅니다(${actualWidth} vs ${expectedWidth}).`,
+      });
+    }
   }
 
   return { ok: problems.length === 0, problems, warnings };

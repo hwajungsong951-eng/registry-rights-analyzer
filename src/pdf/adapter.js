@@ -1,6 +1,7 @@
 // pdf.js 어댑터: PDF 바이트 → PageModel(쪽별 단어·선분·이미지).
 // 순수 계산은 layout.js/raster.js 가 맡고, 이 파일은 pdf.js 연산자 해석만 담당한다.
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { buildRedMask, renderPageRaster } from './raster.js';
 
 const { GlobalWorkerOptions, OPS } = pdfjsLib;
 const { getDocument } = pdfjsLib;
@@ -360,6 +361,43 @@ export async function pdfToPageModel(data, options = {}) {
   } finally {
     await loadingTask.destroy();
   }
+}
+
+/**
+ * PDF 바이트 → 쪽별 적색 마스크. Print-To-PDF(래스터 말소선) 보조 판정에만 쓴다.
+ * @param {Uint8Array|ArrayBuffer|Blob|File} data
+ * @param {{scale?:number, threshold?:number, createCanvas?:(w:number,h:number)=>any, BinaryDataFactory?:any}} [options]
+ * @returns {Promise<Object<number,{mask:Uint8Array,width:number,scale:number}>>}
+ */
+export async function pdfToRasterMasks(data, options = {}) {
+  ensurePdfWorker();
+  const input = data && typeof data.arrayBuffer === 'function' && !(data instanceof Uint8Array) ? await data.arrayBuffer() : data;
+  const bytes = input instanceof Uint8Array ? input.slice() : new Uint8Array(input).slice();
+  const params = {
+    data: bytes,
+    isEvalSupported: false,
+    useWorkerFetch: false,
+    verbosity: 0,
+  };
+  if (options.BinaryDataFactory) params.BinaryDataFactory = options.BinaryDataFactory;
+  const loadingTask = getDocument(params);
+  const doc = await loadingTask.promise;
+  const masks = {};
+  try {
+    const scale = options.scale || 2;
+    for (let n = 1; n <= doc.numPages; n += 1) {
+      const page = await doc.getPage(n);
+      const raster = await renderPageRaster(page, { scale, createCanvas: options.createCanvas });
+      masks[n] = {
+        mask: buildRedMask(raster.imageData, options.threshold == null ? 70 : options.threshold),
+        width: raster.imageData.width,
+        scale: raster.scale,
+      };
+    }
+  } finally {
+    await loadingTask.destroy();
+  }
+  return masks;
 }
 
 /** P0 화면 호환: 첫 쪽 텍스트 줄. */

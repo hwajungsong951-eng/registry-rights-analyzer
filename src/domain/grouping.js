@@ -89,6 +89,42 @@ export function viewOlderThanMonths(view, runDate, months = 3) {
   return runIso > threshold;
 }
 
+/**
+ * P7 수동 보정: PDF를 다른 시트 제목으로 옮긴 그룹 계획을 만든다.
+ * P5 재실행 시 groupFiles(docs, { groups }) 로 넘긴다.
+ * @param {{title:string, files:string[]}[]} sheets 기존 시트
+ * @param {Object<string,string>} assignments { 파일키: 대상 시트 제목 }
+ * @returns {{title:string, files:string[]}[]}
+ */
+export function applyManualAssignments(sheets, assignments = {}) {
+  const groups = (Array.isArray(sheets) ? sheets : []).map((sheet) => ({
+    title: sheet.title,
+    files: [...(sheet.files || [])],
+  }));
+  const byTitle = new Map(groups.map((group) => [group.title, group]));
+
+  for (const [rawFile, target] of Object.entries(assignments || {})) {
+    if (!target) continue;
+    const fileKeyValue = String(rawFile)
+      .split(/[\\/]/)
+      .pop()
+      .replace(/\.pdf$/i, '');
+    for (const group of groups) {
+      const index = group.files.indexOf(fileKeyValue);
+      if (index >= 0) group.files.splice(index, 1);
+    }
+    if (!byTitle.has(target)) {
+      const created = { title: target, files: [] };
+      groups.push(created);
+      byTitle.set(target, created);
+    }
+    const group = byTitle.get(target);
+    if (!group.files.includes(fileKeyValue)) group.files.push(fileKeyValue);
+  }
+
+  return groups.filter((group) => group.files.length > 0);
+}
+
 const comma = (value) => Number(value || 0).toLocaleString('en-US');
 const dotted = (iso) => String(iso || '').replace(/-/g, '.');
 
@@ -276,7 +312,7 @@ function landAndBuildingRows(doc, file, groups) {
 
 function gradeOf(warnings, doc) {
   const codes = new Set(warnings.map((warning) => warning.code));
-  if (['E01', 'E02', 'E03', 'E04', 'E05'].some((code) => codes.has(code))) return 'FAILED';
+  if (['E01', 'E02', 'E03', 'E04', 'E05', 'E99'].some((code) => codes.has(code))) return 'FAILED';
   if (['W03', 'W15', 'W17', 'E06', 'E08'].some((code) => codes.has(code))) return 'NEEDS_REVIEW';
   if (((doc && doc.mortgages_valid) || []).some((mortgage) => mortgage.review)) return 'NEEDS_REVIEW';
   return codes.size ? 'OK_WITH_WARNINGS' : 'OK';
@@ -336,8 +372,20 @@ export function groupFiles(extractions, options = {}) {
     keyd.get(keyId(key)).files.push(file);
   }
 
+  // P7 수동 보정이 있으면 options.groups(제목+파일 목록)를 그대로 쓴다.
+  const groupPlans = Array.isArray(options.groups)
+    ? options.groups
+        .map((group) => ({
+          key: ['MANUAL', String(group.title)],
+          title: String(group.title),
+          files: (group.files || []).filter((file) => docsById.has(file)),
+        }))
+        .filter((group) => group.files.length > 0)
+    : [...keyd.values()].map(({ key, files }) => ({ key, title: null, files }));
+
   const sheets = [];
-  for (const { key, files } of keyd.values()) {
+  for (const plan of groupPlans) {
+    const { key, files } = plan;
     const groupDocs = files.map((file) => docsById.get(file));
     const groups = groupOfSheet(files, docsById, bag);
 
@@ -400,7 +448,7 @@ export function groupFiles(extractions, options = {}) {
       .sort()
       .at(-1);
     sheets.push({
-      title: sheetTitle(groupDocs[0]) || files[0],
+      title: plan.title ?? (sheetTitle(groupDocs[0]) || files[0]),
       key,
       files,
       asof: asof || null,

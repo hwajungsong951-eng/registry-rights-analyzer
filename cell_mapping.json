@@ -79,6 +79,48 @@
    "48": 15.0
   }
  },
+ "headerChecks": [
+  {
+   "cell": "B5",
+   "label": "소재지",
+   "contains": [
+    "부동산",
+    "소재지"
+   ]
+  },
+  {
+   "cell": "C5",
+   "label": "구분",
+   "contains": [
+    "지목",
+    "구조"
+   ]
+  },
+  {
+   "cell": "P5",
+   "label": "근저당 머리글",
+   "contains": [
+    "설정액",
+    "합계"
+   ]
+  },
+  {
+   "cell": "A38",
+   "label": "합계 행 라벨",
+   "contains": [
+    "건물",
+    "소계"
+   ]
+  },
+  {
+   "cell": "A39",
+   "label": "합계 행 라벨",
+   "contains": [
+    "부동산",
+    "합계"
+   ]
+  }
+ ],
  "single": {
   "title": {
    "cell": "A2",

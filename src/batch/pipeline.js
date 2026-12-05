@@ -1,0 +1,538 @@
+// P7: 여러 PDF + 양식 1개 → 파일별 격리 처리 → 시트별 xlsx → ZIP + 리포트 + 비식별 진단.
+// 순수 계산(파싱·의미·그룹)과 어댑터(pdf.js·ExcelJS·ZIP)를 여기서 조립한다.
+import ExcelJS from 'exceljs';
+import { strToU8, zipSync } from 'fflate';
+import defaultMapping from '../../cell_mapping.json' with { type: 'json' };
+import { pdfToPageModel, pdfToRasterMasks } from '../pdf/adapter.js';
+import { buildZones } from '../pdf/layout.js';
+import { parseDoc } from '../parse/doc.js';
+import { buildStrikeContext } from '../domain/strike.js';
+import { analyzeDoc } from '../domain/semantic.js';
+import { applyManualAssignments, groupFiles } from '../domain/grouping.js';
+import { validateTemplate } from '../excel/mapping.js';
+import { TemplateError, writeWorkbook } from '../excel/writer.js';
+import { buildDiagnostics } from '../ui/diag.js';
+import { failureReasons, templateErrorMessage } from '../ui/strings.js';
+import { maskName, maskText, maskTitle } from '../ui/mask.js';
+
+const ENTRY_ZERO = { title: 0, gap: 0, eul: 0, lists: 0, summary1: 0, summary2: 0 };
+const STRIKE_ZERO = { total: 0, full: 0, partial: 0, none: 0 };
+
+const pad3 = (value) => String(value).padStart(3, '0');
+const compact = (text) => String(text == null ? '' : text).replace(/\s+/g, '');
+
+function basename(name) {
+  return String(name || '')
+    .split(/[\\/]/)
+    .pop();
+}
+
+const keyOf = (name) => basename(name).replace(/\.pdf$/i, '');
+
+function fileName(entry, index) {
+  const raw = entry && entry.name ? String(entry.name) : `PDF${index + 1}.pdf`;
+  return basename(raw) || `PDF${index + 1}.pdf`;
+}
+
+async function toBytes(input) {
+  if (input == null) return new Uint8Array();
+  if (input instanceof Uint8Array) return input;
+  if (input instanceof ArrayBuffer) return new Uint8Array(input);
+  if (typeof input.arrayBuffer === 'function') return new Uint8Array(await input.arrayBuffer());
+  if (input.data != null) return toBytes(input.data);
+  if (input.buffer) return new Uint8Array(input.buffer, input.byteOffset || 0, input.byteLength || input.buffer.byteLength);
+  return new Uint8Array(input);
+}
+
+async function fileBytes(entry) {
+  if (entry && entry.data != null) return toBytes(entry.data);
+  return toBytes(entry);
+}
+
+const isPrintToPdf = (producer) => compact(producer).toLowerCase().includes('printtopdf');
+
+export function isViewingCopy(model) {
+  const text = compact(
+    (model && model.pages ? model.pages : [])
+      .flatMap((page) => page.words || [])
+      .map((word) => word.text || '')
+      .join(''),
+  );
+  return text.includes('열람용');
+}
+
+function sectionCounts(parsed) {
+  const sections = (parsed && parsed.sections) || {};
+  let title = 0;
+  let lists = 0;
+  for (const [key, rows] of Object.entries(sections)) {
+    if (key.startsWith('표제부|')) title += (rows || []).length;
+    if (key.startsWith('공동담보목록|')) lists += (rows || []).length;
+  }
+  return {
+    title,
+    gap: ((sections['갑구'] || []).length),
+    eul: ((sections['을구'] || []).length),
+    lists,
+    summary1: ((sections['요약|1'] || []).length),
+    summary2: ((sections['요약|2'] || []).length),
+  };
+}
+
+function strikeCounts(doc) {
+  const counts = { ...STRIKE_ZERO };
+  for (const row of (doc && doc.strike_audit) || []) {
+    const struck = Boolean(row[2]);
+    const partial = Boolean(row[4]);
+    counts.total += 1;
+    if (partial) counts.partial += 1;
+    else if (struck) counts.full += 1;
+    else counts.none += 1;
+  }
+  return counts;
+}
+
+function summaryDiff(doc) {
+  const errors = (doc && doc.errors) || [];
+  const warnings = (doc && doc.warnings) || [];
+  const kinds = [...new Set([...errors, ...(warnings.includes('W19') ? ['W19'] : [])])].sort();
+  return { count: errors.length + (warnings.includes('W19') ? 1 : 0), kinds };
+}
+
+function emptySummary() {
+  return { total: 0, OK: 0, OK_WITH_WARNINGS: 0, NEEDS_REVIEW: 0, FAILED: 0, sheets: 0, failed: 0 };
+}
+
+function summarize(files, sheets, failed) {
+  const summary = emptySummary();
+  summary.total = files.length;
+  summary.failed = failed.length;
+  summary.sheets = sheets.length;
+  for (const file of files) {
+    if (summary[file.grade] != null) summary[file.grade] += 1;
+  }
+  return summary;
+}
+
+async function validateWorkbook(templateBytes, mapping, source) {
+  try {
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(templateBytes);
+    const worksheet = workbook.getWorksheet(mapping.template?.sheet || '양식');
+    const validation = validateTemplate(worksheet, mapping);
+    const cells = [...new Set(validation.problems.map((problem) => problem.cell).filter(Boolean))];
+    return {
+      source,
+      ok: validation.ok,
+      warnings: validation.warnings || [],
+      error: validation.ok
+        ? null
+        : {
+            code: 'E07',
+            message: templateErrorMessage({ problems: validation.problems, cells }),
+            cells,
+            problems: validation.problems,
+          },
+    };
+  } catch (error) {
+    const problems = [{ code: 'E07', kind: 'sheet', message: '양식을 읽을 수 없습니다.' }];
+    return {
+      source,
+      ok: false,
+      warnings: [],
+      error: {
+        code: 'E07',
+        message: templateErrorMessage({ problems, cells: [] }),
+        cells: [],
+        problems,
+      },
+    };
+  }
+}
+
+function collectMaskNames(docs, sheets) {
+  const names = new Set();
+  for (const doc of docs) {
+    for (const owner of (doc && doc.owner_auto) || []) {
+      if (owner.current_name) names.add(owner.current_name);
+      if (owner.name) names.add(owner.name);
+    }
+    for (const mortgage of (doc && doc.mortgages_valid) || []) {
+      if (mortgage.creditor) names.add(mortgage.creditor);
+      if (mortgage.debtor) names.add(mortgage.debtor);
+      if (mortgage.debtor_current) names.add(mortgage.debtor_current);
+      for (const history of mortgage.creditor_history || []) {
+        if (typeof history === 'string') names.add(history);
+        else if (history && history.creditor) names.add(history.creditor);
+      }
+    }
+  }
+  for (const sheet of sheets) {
+    for (const part of String(sheet.title || '').split('·')) if (part) names.add(part);
+  }
+  return [...names].sort((a, b) => b.length - a.length);
+}
+
+function csvCell(value) {
+  const text = String(value == null ? '' : value);
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function buildResultCsv(report, names) {
+  const rows = [
+    ['표', '번호', '이름', '구분', '등급', '코드', '메시지', 'PDF수', '근저당열', '행수', '경고'],
+  ];
+  for (const file of report.fileList) {
+    rows.push([
+      'PDF',
+      pad3(file.no),
+      '',
+      file.type || '-',
+      file.grade || '-',
+      (file.codes || []).join('|'),
+      maskText((file.messages || []).join(' / '), names),
+      '',
+      '',
+      '',
+      '',
+    ]);
+  }
+  for (const sheet of report.sheets) {
+    rows.push([
+      '시트',
+      pad3(sheet.no),
+      maskTitle(sheet.title),
+      '',
+      '',
+      '',
+      '',
+      sheet.fileCount,
+      sheet.mortgageCount,
+      sheet.rowCount,
+      (sheet.warnings || []).join('|'),
+    ]);
+  }
+  return `\uFEFF${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
+}
+
+function buildErrorReport(report) {
+  const lines = [
+    '등기부 권리분석 오류 리포트',
+    `실행일: ${report.run_date || ''}`,
+    `PDF ${report.fileList.length}개 중 실패 ${report.failed.length}개`,
+    '',
+  ];
+  if (report.template.error) {
+    lines.push(`[양식 E07] ${report.template.error.message}`, '');
+  }
+  if (report.failed.length === 0) {
+    lines.push('실패한 PDF가 없습니다.');
+  } else {
+    for (const failure of report.failed) {
+      lines.push(`[${failure.code}] PDF${pad3(failure.no)} — ${failure.reason}`);
+    }
+  }
+  lines.push('');
+  return lines.join('\r\n');
+}
+
+function failureReason(code) {
+  return failureReasons[code] || failureReasons.E99;
+}
+
+function failedResult(no, name, code, stats) {
+  const record = {
+    no,
+    file: name,
+    type: null,
+    grade: 'FAILED',
+    codes: [code],
+    messages: [failureReason(code)],
+    failed: true,
+    reason: failureReason(code),
+  };
+  return {
+    record,
+    diagnostics: {
+      no,
+      type: null,
+      grade: 'FAILED',
+      failed: true,
+      pages: stats.pages,
+      zones: stats.zones,
+      columnBounds: stats.columnBounds,
+      entries: stats.entries,
+      strikes: stats.strikes,
+      warnings: [code],
+      errors: [code],
+      summaryDiff: { count: 0, kinds: [] },
+    },
+  };
+}
+
+async function processFile(entry, index, context) {
+  const name = fileName(entry, index);
+  const key = keyOf(name);
+  const no = index + 1;
+  const stats = {
+    pages: 0,
+    zones: 0,
+    columnBounds: 0,
+    entries: { ...ENTRY_ZERO },
+    strikes: { ...STRIKE_ZERO },
+  };
+  try {
+    const bytes = await fileBytes(entry);
+    const model = await context.readPdf(bytes, { name });
+    if (!model || !Array.isArray(model.pages)) throw new Error('PageModel 이 없습니다.');
+    model.file = name;
+    stats.pages = model.pages.length;
+    stats.viewing = isViewingCopy(model);
+
+    const zones = buildZones(model);
+    stats.zones = zones.length;
+    stats.columnBounds = zones.reduce((sum, zone) => sum + ((zone.bounds && zone.bounds.length) || 0), 0);
+
+    const parsed = parseDoc(model, zones);
+    if (!parsed || parsed.status !== 'OK') {
+      return { ...failedResult(no, key, (parsed && parsed.code) || 'E99', stats), viewing: stats.viewing };
+    }
+    stats.entries = sectionCounts(parsed);
+
+    let masks = {};
+    if (isPrintToPdf(model.producer)) {
+      try {
+        masks = await context.readRasterMasks(bytes, { name });
+      } catch (error) {
+        masks = {};
+      }
+    }
+    const doc = analyzeDoc(parsed, buildStrikeContext(model, masks));
+    doc.file = name;
+    stats.strikes = strikeCounts(doc);
+    stats.warnings = doc.warnings || [];
+    stats.errors = doc.errors || [];
+    stats.summaryDiff = summaryDiff(doc);
+
+    return {
+      record: {
+        no,
+        file: key,
+        type: doc.type || (parsed.meta && parsed.meta.type) || null,
+        grade: doc.grade,
+        codes: doc.warnings || [],
+        messages: [],
+        failed: false,
+        reason: null,
+      },
+      doc,
+      viewing: stats.viewing,
+      diagnostics: {
+        no,
+        type: doc.type || (parsed.meta && parsed.meta.type) || null,
+        grade: doc.grade,
+        failed: false,
+        pages: stats.pages,
+        zones: stats.zones,
+        columnBounds: stats.columnBounds,
+        entries: stats.entries,
+        strikes: stats.strikes,
+        warnings: stats.warnings,
+        errors: stats.errors,
+        summaryDiff: stats.summaryDiff,
+      },
+    };
+  } catch (error) {
+    return { ...failedResult(no, key, 'E99', stats), viewing: Boolean(stats.viewing) };
+  }
+}
+
+function assignmentChanges(baseSheets, assignments) {
+  const changes = [];
+  for (const [rawFile, to] of Object.entries(assignments || {})) {
+    if (!to) continue;
+    const fromKey = keyOf(rawFile);
+    const from = (baseSheets.find((sheet) => sheet.files.includes(fromKey)) || {}).title ?? null;
+    if (from !== to) changes.push({ file: fromKey, from, to });
+  }
+  return changes;
+}
+
+/**
+ * 여러 PDF + 양식 1개 → ZIP(Blob) + 리포트.
+ * @param {Array<File|{name:string,data:Uint8Array|ArrayBuffer}|{name:string,arrayBuffer:()=>Promise<ArrayBuffer>}>} files
+ * @param {object} options
+ * @param {Uint8Array|ArrayBuffer|File} options.template 회사 양식(없으면 호출자가 번들 양식을 넘긴다)
+ * @param {object} [options.mapping] cell_mapping.json
+ * @param {string} [options.runDate] 실행일(없으면 PC 날짜)
+ * @param {number} [options.warnMonths=3] 열람일 경고 개월
+ * @param {Object<string,string>} [options.assignments] 수동 보정 { 파일: 시트 제목 }
+ * @param {Function} [options.createCanvas] 래스터 렌더용 canvas 팩토리(테스트)
+ * @param {any} [options.BinaryDataFactory] pdf.js 오프라인 글꼴 팩토리
+ * @param {Function} [options.readPdf] 테스트용 PDF 어댑터 주입
+ * @param {AbortSignal} [options.signal] 취소
+ * @param {Function} [options.onProgress] ({done,total,no,file}) => void
+ * @returns {Promise<{zipBlob:Blob|null, report:object, timingMs:number}>}
+ */
+export async function runBatch(files, options = {}) {
+  const started = Date.now();
+  const list = Array.isArray(files) ? files : [];
+  const mapping = options.mapping || defaultMapping;
+  const runDate = options.runDate || defaultRunDate();
+  const warnMonths = options.warnMonths == null ? 3 : options.warnMonths;
+  const assignments = options.assignments && typeof options.assignments === 'object' ? options.assignments : {};
+  const templateBytes = await toBytes(options.template);
+  const template = await validateWorkbook(templateBytes, mapping, options.templateSource || 'user');
+
+  const empty = () => ({
+    run_date: runDate,
+    cancelled: false,
+    template,
+    files: {},
+    fileList: [],
+    sheets: [],
+    failed: [],
+    stale: [],
+    viewBadge: false,
+    manualChanges: [],
+    incomplete: false,
+    diagnostics: buildDiagnostics([], { runDate }),
+    summary: emptySummary(),
+  });
+
+  if (!template.ok) {
+    return { zipBlob: null, report: empty(), timingMs: Date.now() - started };
+  }
+
+  const context = {
+    readPdf: options.readPdf || ((bytes) => pdfToPageModel(bytes, { BinaryDataFactory: options.BinaryDataFactory })),
+    readRasterMasks:
+      options.readRasterMasks ||
+      ((bytes) => pdfToRasterMasks(bytes, { createCanvas: options.createCanvas, BinaryDataFactory: options.BinaryDataFactory })),
+  };
+
+  const processed = [];
+  let cancelled = false;
+  for (let index = 0; index < list.length; index += 1) {
+    if (options.signal && options.signal.aborted) {
+      cancelled = true;
+      break;
+    }
+    const result = await processFile(list[index], index, context);
+    processed.push(result);
+    if (typeof options.onProgress === 'function') {
+      options.onProgress({ done: index + 1, total: list.length, no: result.record.no, file: result.record.file });
+    }
+    if (options.signal && options.signal.aborted) {
+      cancelled = true;
+      break;
+    }
+  }
+
+  const docs = processed.map((item) =>
+    item.doc || { file: item.record.file, status: 'FAILED', code: (item.record.codes || ['E99'])[0] },
+  );
+  const base = groupFiles(docs, { runDate, warnMonths });
+  let grouped = base;
+  const changes = assignmentChanges(base.sheets, assignments);
+  if (Object.keys(assignments).length) {
+    const groups = applyManualAssignments(base.sheets, assignments);
+    grouped = groupFiles(docs, { runDate, warnMonths, groups });
+  }
+
+  const report = empty();
+  report.cancelled = cancelled;
+  report.incomplete = processed.some((item) => item.record.failed);
+  report.manualChanges = changes;
+
+  for (const item of processed) {
+    const key = keyOf(item.record.file);
+    const group = grouped.report.files[key];
+    report.files[key] = {
+      no: item.record.no,
+      file: item.record.file,
+      type: item.record.type,
+      grade: group ? group.grade : item.record.grade,
+      codes: group ? group.codes : item.record.codes,
+      messages: item.record.failed ? [item.record.reason] : group ? group.messages : item.record.messages,
+      failed: item.record.failed,
+      reason: item.record.reason,
+    };
+  }
+  report.fileList = processed.map((item) => report.files[keyOf(item.record.file)]);
+  report.failed = processed
+    .filter((item) => item.record.failed)
+    .map((item) => ({
+      no: item.record.no,
+      file: item.record.file,
+      code: (item.record.codes || ['E99'])[0],
+      reason: item.record.reason || failureReason('E99'),
+    }));
+  report.viewBadge = processed.some((item) => item.viewing);
+  report.diagnostics = buildDiagnostics(
+    processed.map((item) => item.diagnostics),
+    { runDate },
+  );
+
+  for (const item of processed) {
+    const key = keyOf(item.record.file);
+    const codes = report.files[key].codes || [];
+    if (!codes.includes('W14')) continue;
+    const message = (report.files[key].messages || []).find((text) => text.includes('3개월 초과')) || '';
+    const viewDate = item.doc && (item.doc.view_dates || []).at(-1);
+    report.stale.push({ no: item.record.no, file: item.record.file, viewDate: viewDate || null, message });
+  }
+
+  const names = collectMaskNames(docs, grouped.sheets);
+  report.maskNames = names;
+  const xlsxEntries = {};
+  if (!cancelled && options.signal?.aborted !== true) {
+    for (let index = 0; index < grouped.sheets.length; index += 1) {
+      const sheet = grouped.sheets[index];
+      const no = index + 1;
+      let buffer = null;
+      let writeError = null;
+      try {
+        buffer = await writeWorkbook(templateBytes, sheet, mapping);
+      } catch (error) {
+        writeError =
+          error instanceof TemplateError || (error && error.code === 'E07')
+            ? { code: 'E07', message: templateErrorMessage(error) }
+            : { code: 'E99', message: '시트 xlsx 생성 실패' };
+      }
+      const xlsxName = buffer ? `차주${pad3(no)}_권리분석.xlsx` : null;
+      if (buffer) xlsxEntries[xlsxName] = new Uint8Array(buffer);
+      report.sheets.push({
+        no,
+        title: sheet.title,
+        files: sheet.files,
+        related: sheet.related,
+        warnings: sheet.warnings,
+        fileCount: sheet.files.length,
+        mortgageCount: Math.max(mapping.mortgageColumns?.defaultCount ?? 3, (sheet.mortgages || []).length),
+        rowCount: (sheet.land || []).length + (sheet.building || []).length,
+        incomplete: Boolean(report.incomplete),
+        writeError,
+        xlsxName,
+      });
+    }
+  }
+
+  report.summary = summarize(report.fileList, report.sheets, report.failed);
+
+  let zipBlob = null;
+  if (!cancelled) {
+    const entries = { ...xlsxEntries };
+    entries['처리결과_리포트.csv'] = strToU8(buildResultCsv(report, names));
+    entries['오류_리포트.txt'] = strToU8(buildErrorReport(report));
+    const zipped = zipSync(entries, { level: 6 });
+    zipBlob = new Blob([zipped], { type: 'application/zip' });
+  }
+
+  return { zipBlob, report, timingMs: Date.now() - started };
+}
+
+function defaultRunDate() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}

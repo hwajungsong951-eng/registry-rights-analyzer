@@ -1,10 +1,12 @@
-// DOM 어댑터 겸 최소 화면 (P0/P1)
+// DOM 어댑터: 양식 선택 · PDF 여러 개 일괄 처리 · 리포트/다운로드 (P7)
 import templateBase64 from '../../template_blank.xlsx';
 import { strings } from './strings.js';
-import { readPdfFirstPage, ensurePdfWorker } from '../pdf/adapter.js';
+import { ensurePdfWorker } from '../pdf/adapter.js';
 import { pdfWorkerSource } from '../pdf/worker-source.js';
 import { offlineBinaryDataFactoryClass } from '../pdf/offline-assets.js';
-import { readWorkbook, getSheetNames } from '../excel/reader.js';
+import { getSheetNames, readWorkbook } from '../excel/reader.js';
+import { runBatch } from '../batch/pipeline.js';
+import { downloadBlob, renderReport } from './report.js';
 
 function base64ToBytes(base64) {
   const binary = atob(base64);
@@ -33,78 +35,179 @@ function renderSheetNames(container, names, sourceLabel) {
   }
 }
 
-function renderPdfResult(linesEl, statusEl, pages, lines) {
-  statusEl.textContent = strings.pdfLoaded(pages);
-  statusEl.classList.remove('error');
-  linesEl.hidden = false;
-  linesEl.textContent = lines.length ? lines.join('\n') : strings.pdfEmpty;
-}
-
-async function handlePdfFile(file, statusEl, linesEl) {
-  if (!file) return;
-  statusEl.textContent = strings.pdfLoading;
-  statusEl.classList.remove('error');
-  linesEl.hidden = true;
-  try {
-    const data = new Uint8Array(await file.arrayBuffer());
-    const { pages, firstPageLines } = await readPdfFirstPage(data, {
-      BinaryDataFactory: offlineBinaryDataFactoryClass,
-    });
-    renderPdfResult(linesEl, statusEl, pages, firstPageLines);
-  } catch (error) {
-    linesEl.hidden = true;
-    showError(statusEl, error);
-  }
-}
-
-async function handleXlsxFile(file, container) {
-  if (!file) return;
-  container.textContent = strings.xlsxLoading;
-  try {
-    const data = new Uint8Array(await file.arrayBuffer());
-    const workbook = await readWorkbook(data);
-    renderSheetNames(container, getSheetNames(workbook), strings.xlsxUserLoaded);
-  } catch (error) {
-    container.replaceChildren();
-    const el = document.createElement('div');
-    el.className = 'status error';
-    container.append(el);
-    showError(el, error);
-  }
-}
-
-async function loadDefaultTemplate(container) {
-  try {
-    const workbook = await readWorkbook(base64ToBytes(templateBase64));
-    renderSheetNames(container, getSheetNames(workbook), strings.xlsxDefaultLoaded);
-  } catch (error) {
-    container.replaceChildren();
-    const el = document.createElement('div');
-    el.className = 'status error';
-    container.append(el);
-    showError(el, error);
-  }
-}
-
 export function initApp(doc = document) {
   ensurePdfWorker(pdfWorkerSource);
+
   const pdfInput = doc.getElementById('pdf-input');
   const pdfStatus = doc.getElementById('pdf-status');
-  const pdfOutput = doc.getElementById('pdf-output');
   const xlsxInput = doc.getElementById('xlsx-input');
+  const xlsxDefaultButton = doc.getElementById('xlsx-default');
   const xlsxStatus = doc.getElementById('xlsx-status');
   const xlsxOutput = doc.getElementById('xlsx-output');
+  const startButton = doc.getElementById('batch-start');
+  const cancelButton = doc.getElementById('batch-cancel');
+  const batchStatus = doc.getElementById('batch-status');
+  const reportOutput = doc.getElementById('batch-report');
+
+  const defaultTemplate = base64ToBytes(templateBase64);
+  const state = {
+    templateBytes: defaultTemplate,
+    templateSource: 'default',
+    files: [],
+    report: null,
+    zipBlob: null,
+    timingMs: null,
+    assignments: {},
+    masked: true,
+    controller: null,
+    running: false,
+  };
+
+  const render = () => {
+    renderReport(reportOutput, state.report, {
+      masked: state.masked,
+      zipBlob: state.zipBlob,
+      assignments: state.assignments,
+      timingMs: state.timingMs,
+      onMaskChange: (masked) => {
+        state.masked = masked;
+        render();
+      },
+      onAssignmentsChange: (assignments) => {
+        state.assignments = assignments;
+        render();
+      },
+      onReanalyze: () => startBatch(),
+      onDownloadZip: () => downloadBlob(state.zipBlob, '권리분석_결과.zip'),
+      onDownloadDiag: () =>
+        downloadBlob(
+          new Blob([JSON.stringify(state.report && state.report.diagnostics, null, 2)], {
+            type: 'application/json',
+          }),
+          '진단_비식별.json',
+        ),
+    });
+  };
+
+  const setRunning = (running) => {
+    state.running = running;
+    if (startButton) startButton.disabled = running ? true : false;
+    if (cancelButton) cancelButton.disabled = running ? false : true;
+  };
+
+  const startBatch = async () => {
+    if (state.running) return;
+    if (!state.files.length) {
+      if (batchStatus) batchStatus.textContent = strings.batchIdle;
+      return;
+    }
+    state.controller = new AbortController();
+    state.zipBlob = null;
+    setRunning(true);
+    if (batchStatus) batchStatus.textContent = strings.batchProgress(0, state.files.length);
+    try {
+      const result = await runBatch(state.files, {
+        template: state.templateBytes,
+        templateSource: state.templateSource,
+        signal: state.controller.signal,
+        assignments: state.assignments,
+        BinaryDataFactory: offlineBinaryDataFactoryClass,
+        onProgress: ({ done, total }) => {
+          if (batchStatus) batchStatus.textContent = strings.batchProgress(done, total);
+        },
+      });
+      state.report = result.report;
+      state.zipBlob = result.zipBlob;
+      state.timingMs = result.timingMs;
+      if (batchStatus) {
+        batchStatus.textContent = result.report.cancelled
+          ? strings.batchCancelled
+          : strings.batchDone(result.report.sheets.length, result.report.failed.length);
+      }
+      render();
+    } catch (error) {
+      state.report = null;
+      state.zipBlob = null;
+      if (batchStatus) showError(batchStatus, error);
+    } finally {
+      state.controller = null;
+      setRunning(false);
+    }
+  };
 
   if (pdfInput) {
     pdfInput.addEventListener('change', () => {
-      handlePdfFile(pdfInput.files && pdfInput.files[0], pdfStatus, pdfOutput);
+      state.files = [...(pdfInput.files || [])];
+      if (pdfStatus) {
+        pdfStatus.classList.remove('error');
+        pdfStatus.textContent = state.files.length
+          ? `${state.files.length}개 PDF 선택됨`
+          : strings.pdfIdle;
+      }
     });
   }
+
   if (xlsxInput) {
-    xlsxInput.addEventListener('change', () => {
-      handleXlsxFile(xlsxInput.files && xlsxInput.files[0], xlsxOutput);
+    xlsxInput.addEventListener('change', async () => {
+      const file = xlsxInput.files && xlsxInput.files[0];
+      if (!file) return;
+      if (xlsxStatus) xlsxStatus.textContent = strings.xlsxLoading;
+      try {
+        const data = new Uint8Array(await file.arrayBuffer());
+        const workbook = await readWorkbook(data);
+        state.templateBytes = data;
+        state.templateSource = 'user';
+        renderSheetNames(xlsxOutput, getSheetNames(workbook), strings.xlsxUserLoaded);
+      } catch (error) {
+        state.templateBytes = defaultTemplate;
+        state.templateSource = 'default';
+        if (xlsxOutput) {
+          xlsxOutput.replaceChildren();
+          const status = document.createElement('div');
+          status.className = 'status error';
+          xlsxOutput.append(status);
+          showError(status, error);
+        }
+      }
     });
   }
+
   if (xlsxStatus) xlsxStatus.hidden = true;
-  if (xlsxOutput) loadDefaultTemplate(xlsxOutput);
+  if (startButton) startButton.addEventListener('click', () => startBatch());
+  if (cancelButton) {
+    cancelButton.disabled = true;
+    cancelButton.addEventListener('click', () => {
+      if (state.controller) state.controller.abort();
+    });
+  }
+
+  const renderDefaultTemplate = async () => {
+    if (!xlsxOutput) return;
+    try {
+      const workbook = await readWorkbook(defaultTemplate);
+      if (state.templateSource !== 'default') return;
+      renderSheetNames(xlsxOutput, getSheetNames(workbook), strings.xlsxDefaultLoaded);
+    } catch (error) {
+      if (state.templateSource !== 'default') return;
+      xlsxOutput.replaceChildren();
+      const status = document.createElement('div');
+      status.className = 'status error';
+      xlsxOutput.append(status);
+      showError(status, error);
+    }
+  };
+
+  if (xlsxDefaultButton) {
+    xlsxDefaultButton.addEventListener('click', () => {
+      state.templateBytes = defaultTemplate;
+      state.templateSource = 'default';
+      if (xlsxInput) xlsxInput.value = '';
+      renderDefaultTemplate();
+      render();
+    });
+  }
+
+  // 기본 양식의 시트를 먼저 보여 준다.
+  renderDefaultTemplate();
+  render();
 }
