@@ -186,6 +186,10 @@ export async function writeWorkbook(templateBuf, sheetGroup, mapping) {
     }
     worksheet.getCell(`C${row}`).value = property.struct;
     worksheet.getCell(`E${row}`).value = property.area;
+    if (property.builtYear != null && property.builtYear !== '') {
+      const year = Number(property.builtYear);
+      worksheet.getCell(`D${row}`).value = Number.isNaN(year) ? property.builtYear : year;
+    }
     for (const mark of property.marks || []) worksheet.getCell(`${mortgageColumns[mark]}${row}`).value = 'O';
     if ((property.marks || []).length) worksheet.getCell(`${sunColumn}${row}`).value = amountOf(property.marks);
     worksheet.getCell(`${ownerColumn}${row}`).value = property.owner;

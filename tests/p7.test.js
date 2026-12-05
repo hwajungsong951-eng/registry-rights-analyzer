@@ -440,6 +440,32 @@ test('열람용 워터마크가 있는 PDF는 리포트에 열람용 기준 배�
   assert.equal(report.viewBadge, true);
 });
 
+test('래스터 재렌더 조건: Print-To-PDF·W12 조건·원본 미식별 각각에서 돌고, 원본+벡터선은 생략', async () => {
+  const run = async (pdfName, producer) => {
+    let calls = 0;
+    await runBatch([file(pdfName)], {
+      template: templateBuf,
+      mapping,
+      runDate: RUN_DATE,
+      createCanvas,
+      readPdf: async (bytes) => {
+        const model = await pdfToPageModel(bytes);
+        return { ...model, producer };
+      },
+      readRasterMasks: async () => {
+        calls += 1;
+        return {};
+      },
+    });
+    return calls;
+  };
+
+  assert.equal(await run(normalNames[0], 'Microsoft: Print To PDF'), 1, 'Print-To-PDF');
+  assert.equal(await run(normalNames[7], '인터넷등기소'), 1, '벡터선 0 + 말소 연결');
+  assert.equal(await run(normalNames[0], null), 1, '원본 형식 미식별');
+  assert.equal(await run(normalNames[0], '인터넷등기소'), 0, '원본 형식 + 벡터선 존재');
+});
+
 test('같은 입력 두 번 실행 결과 동일(리포트·진단)', async () => {
   const first = await fullBatch();
   const second = await runBatch(normalFiles, {

@@ -9,6 +9,7 @@ import { parseDoc } from '../parse/doc.js';
 import { buildStrikeContext } from '../domain/strike.js';
 import { analyzeDoc } from '../domain/semantic.js';
 import { applyManualAssignments, groupFiles } from '../domain/grouping.js';
+import { AUTH_ERROR_MESSAGE, resolveBuildingYears } from '../api/bldreg.js';
 import { validateTemplate } from '../excel/mapping.js';
 import { TemplateError, writeWorkbook } from '../excel/writer.js';
 import { buildDiagnostics } from '../ui/diag.js';
@@ -50,6 +51,15 @@ async function fileBytes(entry) {
 }
 
 const isPrintToPdf = (producer) => compact(producer).toLowerCase().includes('printtopdf');
+
+// 인터넷등기소 원본 형식으로 식별되는 producer 표기. 실제 표기는 [확인 필요].
+const REGISTRY_ORIGINAL_PRODUCER = /(?:인터넷등기소|internetregistry|supremecourt|대법원|registryoffice|iregistry|전자민원)/i;
+
+export function isRegistryOriginalProducer(producer) {
+  const text = compact(producer);
+  if (!text) return false;
+  return REGISTRY_ORIGINAL_PRODUCER.test(text);
+}
 
 export function isViewingCopy(model) {
   const text = compact(
@@ -97,6 +107,12 @@ function summaryDiff(doc) {
   const warnings = (doc && doc.warnings) || [];
   const kinds = [...new Set([...errors, ...(warnings.includes('W19') ? ['W19'] : [])])].sort();
   return { count: errors.length + (warnings.includes('W19') ? 1 : 0), kinds };
+}
+
+function appendRemark(remark, note) {
+  const text = String(remark == null ? '' : remark);
+  if (!note || text.includes(note)) return text;
+  return [text, note].filter(Boolean).join('; ');
 }
 
 function emptySummary() {
@@ -299,15 +315,26 @@ async function processFile(entry, index, context) {
     }
     stats.entries = sectionCounts(parsed);
 
-    let masks = {};
-    if (isPrintToPdf(model.producer)) {
+    // 래스터 재렌더 조건(P7 보완):
+    // ① Print-To-PDF ② 벡터 말소선 0 + 말소등기 연결 1건 이상(W12 조건)
+    // ③ 인터넷등기소 원본 형식으로 식별되지 않는 producer
+    const vectorDoc = analyzeDoc(parsed, buildStrikeContext(model, {}));
+    const vectorStrikes = strikeCounts(vectorDoc);
+    const linkedCount = (vectorDoc.strike_audit || []).filter((row) => row[3]).length;
+    const needsRaster =
+      isPrintToPdf(model.producer) ||
+      !isRegistryOriginalProducer(model.producer) ||
+      (vectorStrikes.full + vectorStrikes.partial === 0 && linkedCount >= 1);
+
+    let doc = vectorDoc;
+    if (needsRaster) {
       try {
-        masks = await context.readRasterMasks(bytes, { name });
+        const masks = await context.readRasterMasks(bytes, { name });
+        if (masks && Object.keys(masks).length) doc = analyzeDoc(parsed, buildStrikeContext(model, masks));
       } catch (error) {
-        masks = {};
+        doc = vectorDoc;
       }
     }
-    const doc = analyzeDoc(parsed, buildStrikeContext(model, masks));
     doc.file = name;
     stats.strikes = strikeCounts(doc);
     stats.warnings = doc.warnings || [];
@@ -396,6 +423,7 @@ export async function runBatch(files, options = {}) {
     viewBadge: false,
     manualChanges: [],
     incomplete: false,
+    bldreg: { enabled: false },
     diagnostics: buildDiagnostics([], { runDate }),
     summary: emptySummary(),
   });
@@ -432,6 +460,30 @@ export async function runBatch(files, options = {}) {
   const docs = processed.map((item) =>
     item.doc || { file: item.record.file, status: 'FAILED', code: (item.record.codes || ['E99'])[0] },
   );
+
+  let bldregInfo = { enabled: false };
+  let buildingYears = null;
+  if (options.bldreg && options.bldreg.enabled) {
+    const resolution = await resolveBuildingYears(docs, options.bldreg);
+    buildingYears = new Map();
+    for (const [file, info] of resolution.results) buildingYears.set(keyOf(file), info);
+    for (const [file, info] of buildingYears) {
+      if (info.warning !== 'W23') continue;
+      const doc = docs.find((candidate) => candidate && keyOf(candidate.file) === file);
+      if (doc && Array.isArray(doc.warnings) && !doc.warnings.includes('W23')) doc.warnings.push('W23');
+    }
+    const values = [...buildingYears.values()];
+    bldregInfo = {
+      enabled: true,
+      basis: options.bldreg.source || options.bldreg.buildYearSource || 'useAprDay',
+      requests: resolution.requests,
+      called: resolution.called,
+      matched: values.filter((info) => info.year).length,
+      failed: values.filter((info) => !info.year).length,
+      keyError: resolution.keyError ? { message: resolution.keyError.error || AUTH_ERROR_MESSAGE } : null,
+    };
+  }
+
   const base = groupFiles(docs, { runDate, warnMonths });
   let grouped = base;
   const changes = assignmentChanges(base.sheets, assignments);
@@ -440,10 +492,23 @@ export async function runBatch(files, options = {}) {
     grouped = groupFiles(docs, { runDate, warnMonths, groups });
   }
 
+  // D열(건축년도)과 비고는 그룹이 만들어진 뒤 건물 행에 붙인다.
+  if (buildingYears) {
+    for (const sheet of grouped.sheets) {
+      for (const row of sheet.building || []) {
+        const info = buildingYears.get(keyOf(row.src));
+        if (!info) continue;
+        if (info.year) row.builtYear = Number(info.year);
+        if (info.note && row.first) row.remark = appendRemark(row.remark, info.note);
+      }
+    }
+  }
+
   const report = empty();
   report.cancelled = cancelled;
   report.incomplete = processed.some((item) => item.record.failed);
   report.manualChanges = changes;
+  report.bldreg = bldregInfo;
 
   for (const item of processed) {
     const key = keyOf(item.record.file);

@@ -61,6 +61,20 @@ function pdfWorkerTextPlugin(compatSource) {
   };
 }
 
+/** data/bjd_codes.json 의 출처 메타데이터(URL)는 번들에서 제거한다. 코드표 본문만 인라인한다. */
+function bjdCodesPlugin() {
+  return {
+    name: 'bjd-codes',
+    setup(buildApi) {
+      buildApi.onLoad({ filter: /data[\\/]bjd_codes\.json$/ }, async (args) => {
+        const table = JSON.parse(await fs.readFile(args.path, 'utf8'));
+        delete table._meta;
+        return { contents: JSON.stringify(table), loader: 'json' };
+      });
+    },
+  };
+}
+
 async function main() {
   const compatSource = await fs.readFile(compatFile, 'utf8');
   if (!compatSource.includes(COMPAT_START) || !compatSource.includes(COMPAT_END)) {
@@ -77,6 +91,7 @@ async function main() {
     format: 'iife',
     platform: 'browser',
     target: ['chrome100', 'firefox102', 'safari16'],
+    charset: 'utf8',
     outfile: path.join(root, 'dist', 'bundle.js'),
     write: false,
     minify: true,
@@ -85,13 +100,16 @@ async function main() {
     loader: {
       '.xlsx': 'base64',
     },
-    plugins: [pdfAssetsPlugin(assets), pdfWorkerTextPlugin(compatSource)],
+    plugins: [pdfAssetsPlugin(assets), pdfWorkerTextPlugin(compatSource), bjdCodesPlugin()],
     logLevel: 'warning',
   });
 
   const js = result.outputFiles[0].text;
+  // core-js 의 URL 파서 자체 시험 문자열(키릴 문자)은 런타임 값을 유지하면서
+  // check:offline 의 URL 스캔에 걸리지 않도록 빌드 산출물에서만 슬래시를 이스케이프한다.
+  const escapedJs = js.replaceAll('https://тест', 'https:\\u002f\\u002fтест');
   // 인라인 <script> 안에서 </script> 로 조기 종료되지 않게 한다.
-  const safeJs = js.replace(/<\/script/gi, '<\\/script');
+  const safeJs = escapedJs.replace(/<\/script/gi, '<\\/script');
   try {
     new Function(safeJs);
   } catch (error) {

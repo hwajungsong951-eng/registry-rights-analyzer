@@ -111,6 +111,24 @@ export function renderReport(container, report, options = {}) {
 
   if (report.viewBadge) container.append(el('span', { className: 'badge accent', textContent: strings.reportViewBadge }));
   if (report.incomplete) container.append(el('span', { className: 'badge warn', textContent: strings.reportIncomplete }));
+  if (report.bldreg && report.bldreg.enabled) {
+    container.append(el('span', { className: 'badge accent', textContent: strings.bldregBasis }));
+  }
+
+  // P7 보완: 실패한 PDF 목록과 코드를 표 맨 위에 따로 보여 준다.
+  if (report.failed.length) {
+    container.append(
+      el('div', { className: 'report-failed-top' }, [
+        el('strong', { textContent: `${strings.reportFailedTitle}: ` }),
+        report.failed
+          .map((row) => `PDF${String(row.no).padStart(3, '0')} [${row.code}]`)
+          .join(', '),
+      ]),
+    );
+  }
+  if (report.bldreg && report.bldreg.keyError) {
+    container.append(el('div', { className: 'report-error' }, [strings.bldregError]));
+  }
 
   if (report.template && report.template.warnings && report.template.warnings.length) {
     container.append(section(strings.reportTemplateWarning));

@@ -1,0 +1,331 @@
+// P8: 건축HUB 건축물대장 표제부 API. 기본 비활성. 인증키는 메모리에서만 쓰고 저장하지 않는다.
+// 이 파일이 제품의 유일한 네트워크 모듈이다(check:offline).
+import { extractDongName, lookupBjd, parcelToApi } from './bjd.js';
+
+export const BLDREG_BASE_URL = 'https://apis.data.go.kr/1613000/BldRgstHubService';
+export const BLDREG_OPERATION = 'getBrTitleInfo';
+export const AUTH_ERROR_MESSAGE = '건축물대장 조회 실패(네트워크/키)';
+export const BUILDING_YEAR_NOTE = '건축년도 확인 필요';
+
+const NOTE = BUILDING_YEAR_NOTE;
+
+const pad4 = (value) => String(value || '0').replace(/\D/g, '').padStart(4, '0').slice(-4);
+const safe = (value) => String(value == null ? '' : value);
+
+/** 사용승인일(YYYYMMDD) → 연도 문자열. 없으면 ''. */
+export function extractUseYear(useAprDay) {
+  const match = /^(\d{4})/.exec(safe(useAprDay).trim());
+  return match ? match[1] : '';
+}
+
+function asArray(value) {
+  if (value == null) return [];
+  if (Array.isArray(value)) return value;
+  if (typeof value === 'string') return value.trim() ? [value] : [];
+  if (typeof value === 'object') return [value];
+  return [];
+}
+
+function tagText(xml, tag) {
+  const match = new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, 'i').exec(xml);
+  return match ? match[1].replace(/<!\[CDATA\[|\]\]>/g, '').trim() : '';
+}
+
+function parseXml(payload) {
+  const resultCode = tagText(payload, 'resultCode');
+  const resultMsg = tagText(payload, 'resultMsg');
+  const itemBlocks = [...payload.matchAll(/<item>([\s\S]*?)<\/item>/gi)].map((match) => match[1]);
+  let items = itemBlocks.map((block) => ({
+    dongNm: tagText(block, 'dongNm'),
+    useAprDay: tagText(block, 'useAprDay'),
+    platPlc: tagText(block, 'platPlc'),
+  }));
+  if (items.length === 0 && tagText(payload, 'useAprDay')) {
+    items = [
+      {
+        dongNm: tagText(payload, 'dongNm'),
+        useAprDay: tagText(payload, 'useAprDay'),
+        platPlc: tagText(payload, 'platPlc'),
+      },
+    ];
+  }
+  return { resultCode, resultMsg, items };
+}
+
+/**
+ * 건축물대장 표제부 요청 URL. serviceKey 는 기본적으로 한 번 인코딩한다.
+ * @param {{serviceKey:string, code?:string, sigunguCd?:string, bjdongCd?:string,
+ *   platGbCd?:string, bun?:string, ji?:string, numOfRows?:number, pageNo?:number,
+ *   encodeServiceKey?:boolean, dongNm?:string, baseUrl?:string, operation?:string}} params
+ */
+export function buildBrTitleUrl(params = {}) {
+  const code = safe(params.code);
+  const sigunguCd = safe(params.sigunguCd || code.slice(0, 5));
+  const bjdongCd = safe(params.bjdongCd || code.slice(5, 10));
+  const encodeServiceKey = params.encodeServiceKey !== false;
+  const entries = [
+    ['serviceKey', safe(params.serviceKey), encodeServiceKey],
+    ['sigunguCd', sigunguCd, true],
+    ['bjdongCd', bjdongCd, true],
+    ['platGbCd', safe(params.platGbCd || '0'), true],
+    ['bun', pad4(params.bun), true],
+    ['ji', pad4(params.ji), true],
+    ['_type', 'json', true],
+    ['numOfRows', String(params.numOfRows || 10), true],
+    ['pageNo', String(params.pageNo || 1), true],
+  ];
+  const query = entries
+    .map(([key, value, encode]) => `${key}=${encode ? encodeURIComponent(value) : value}`)
+    .join('&');
+  const base = safe(params.baseUrl || BLDREG_BASE_URL).replace(/\/$/, '');
+  const operation = safe(params.operation || BLDREG_OPERATION);
+  return `${base}/${operation}?${query}`;
+}
+
+function normalizeDong(value) {
+  return safe(value).replace(/\s+/g, '').replace(/^제/, '');
+}
+
+/**
+ * 건축물대장 응답(JSON 객체·문자열·XML) → 건축년도 후보.
+ * @param {object|string} payload
+ * @param {{dongNm?:string}} [options]
+ * @returns {{ok:boolean, resultCode:string, resultMsg:string, items:object[],
+ *   item:object|null, year:string|null, note:string|null, authError:boolean, error:string|null}}
+ */
+export function parseBrTitle(payload, options = {}) {
+  try {
+    let resultCode = '00';
+    let resultMsg = '';
+    let items = [];
+    let parsed = payload;
+
+    if (typeof payload === 'string') {
+      if (payload.trim().startsWith('<')) {
+        const xml = parseXml(payload);
+        resultCode = xml.resultCode || '00';
+        resultMsg = xml.resultMsg || '';
+        items = xml.items;
+      } else {
+        parsed = JSON.parse(payload);
+      }
+    }
+
+    if (Array.isArray(parsed)) {
+      items = asArray(parsed);
+    } else if (parsed && typeof parsed === 'object') {
+      const response = parsed.response || parsed;
+      const header = response.header || {};
+      const body = response.body || {};
+      resultCode = safe(header.resultCode == null ? '00' : header.resultCode);
+      resultMsg = safe(header.resultMsg);
+      const rawItems = body.items && typeof body.items === 'object' && 'item' in body.items ? body.items.item : body.items;
+      if (rawItems !== undefined) items = asArray(rawItems);
+    }
+
+    if (resultCode !== '00') {
+      return {
+        ok: false,
+        resultCode,
+        resultMsg,
+        items: [],
+        item: null,
+        year: null,
+        note: NOTE,
+        authError: true,
+        error: AUTH_ERROR_MESSAGE,
+      };
+    }
+
+    let selected = null;
+    if (items.length === 1) {
+      selected = items[0];
+    } else if (items.length > 1) {
+      const dong = normalizeDong(options.dongNm);
+      const matches = dong ? items.filter((item) => normalizeDong(item.dongNm) === dong) : [];
+      if (matches.length === 1) selected = matches[0];
+    }
+
+    const year = selected ? extractUseYear(selected.useAprDay) : '';
+    return {
+      ok: true,
+      resultCode,
+      resultMsg,
+      items,
+      item: selected,
+      year: year || null,
+      note: year ? null : NOTE,
+      authError: false,
+      error: null,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      resultCode: '',
+      resultMsg: '',
+      items: [],
+      item: null,
+      year: null,
+      note: NOTE,
+      authError: false,
+      error: '건축물대장 응답을 해석하지 못했습니다.',
+    };
+  }
+}
+
+/**
+ * fetch 한 곳. 오류 메시지에 URL·키를 넣지 않는다.
+ * @param {object} params buildBrTitleUrl 파라미터
+ * @param {{fetchImpl?:Function}} [options]
+ */
+export async function fetchBrTitle(params, options = {}) {
+  const fetchImpl = options.fetchImpl || (typeof globalThis.fetch === 'function' ? globalThis.fetch : null);
+  if (!fetchImpl) {
+    return {
+      ok: false,
+      resultCode: '',
+      resultMsg: '',
+      items: [],
+      item: null,
+      year: null,
+      note: NOTE,
+      authError: true,
+      error: AUTH_ERROR_MESSAGE,
+    };
+  }
+  const url = buildBrTitleUrl(params);
+  try {
+    const response = await fetchImpl(url, { method: 'GET', headers: { Accept: 'application/json' } });
+    if (response && response.ok === false) {
+      return {
+        ok: false,
+        resultCode: '',
+        resultMsg: '',
+        items: [],
+        item: null,
+        year: null,
+        note: NOTE,
+        authError: true,
+        error: AUTH_ERROR_MESSAGE,
+      };
+    }
+    const text =
+      response && typeof response.text === 'function'
+        ? await response.text()
+        : response && typeof response.json === 'function'
+          ? JSON.stringify(await response.json())
+          : String(response);
+    return parseBrTitle(text, { dongNm: params.dongNm });
+  } catch (error) {
+    return {
+      ok: false,
+      resultCode: '',
+      resultMsg: '',
+      items: [],
+      item: null,
+      year: null,
+      note: NOTE,
+      authError: true,
+      error: AUTH_ERROR_MESSAGE,
+    };
+  }
+}
+
+async function mapLimit(items, limit, worker) {
+  const results = new Array(items.length);
+  let index = 0;
+  let keyError = null;
+  const run = async () => {
+    while (index < items.length) {
+      if (keyError) return;
+      const current = index;
+      index += 1;
+      const parsed = await worker(items[current]);
+      results[current] = parsed;
+      if (parsed && parsed.authError) {
+        keyError = parsed;
+        return;
+      }
+    }
+  };
+  const workers = Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, run);
+  await Promise.all(workers);
+  items.forEach((item, i) => {
+    if (!results[i]) results[i] = { ok: false, year: null, note: NOTE, skipped: true, item: null };
+  });
+  return { results, keyError };
+}
+
+/**
+ * 건물·집합건물 문서들의 건축년도를 조회한다. 코드 매칭 실패는 W23, API 실패는 비고만 남긴다.
+ * 동시 호출은 최대 3건, 인증키 오류가 나면 남은 호출은 건너뛴다.
+ * @param {object[]} docs analyzeDoc 결과
+ * @param {{serviceKey?:string, fetchImpl?:Function, concurrency?:number}} [options]
+ * @returns {Promise<{results:Map<string,object>, keyError:object|null, requests:number, called:number}>}
+ */
+export async function resolveBuildingYears(docs, options = {}) {
+  const results = new Map();
+  const requests = [];
+  for (const doc of Array.isArray(docs) ? docs : []) {
+    if (!doc || (doc.type !== '건물' && doc.type !== '집합건물')) continue;
+    const property =
+      (doc.properties || []).find((item) => item.kind === 'building' || item.kind === 'unit') ||
+      (doc.properties || [])[0];
+    const address = property && property.address;
+    if (!address) {
+      results.set(doc.file, { year: null, warning: 'W23', note: NOTE, reason: 'no_address' });
+      continue;
+    }
+    const match = lookupBjd(address);
+    if (!match.ok) {
+      results.set(doc.file, { year: null, warning: 'W23', note: NOTE, reason: match.reason });
+      continue;
+    }
+    requests.push({
+      file: doc.file,
+      address,
+      code: match.code,
+      dongNm: extractDongName(address),
+      ...parcelToApi(address),
+    });
+  }
+
+  if (!requests.length) {
+    return { results, keyError: null, requests: 0, called: 0 };
+  }
+
+  if (!options.serviceKey) {
+    const keyError = { ok: false, authError: true, error: AUTH_ERROR_MESSAGE, note: NOTE, year: null };
+    for (const request of requests) results.set(request.file, { year: null, note: NOTE, error: AUTH_ERROR_MESSAGE });
+    return { results, keyError, requests: requests.length, called: 0 };
+  }
+
+  const { results: fetched, keyError } = await mapLimit(
+    requests,
+    Math.max(1, Math.min(3, options.concurrency || 3)),
+    (request) => fetchBrTitle({ ...request, serviceKey: options.serviceKey }, { fetchImpl: options.fetchImpl }),
+  );
+
+  requests.forEach((request, index) => {
+    const parsed = fetched[index] || {};
+    results.set(
+      request.file,
+      parsed.year
+        ? { year: parsed.year, note: null, warning: null }
+        : {
+            year: null,
+            note: NOTE,
+            warning: null,
+            error: parsed.error || null,
+            skipped: Boolean(parsed.skipped),
+          },
+    );
+  });
+
+  return {
+    results,
+    keyError,
+    requests: requests.length,
+    called: fetched.filter((item) => item && !item.skipped).length,
+  };
+}

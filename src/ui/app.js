@@ -44,6 +44,8 @@ export function initApp(doc = document) {
   const xlsxDefaultButton = doc.getElementById('xlsx-default');
   const xlsxStatus = doc.getElementById('xlsx-status');
   const xlsxOutput = doc.getElementById('xlsx-output');
+  const bldregEnabledInput = doc.getElementById('bldreg-enabled');
+  const bldregKeyInput = doc.getElementById('bldreg-key');
   const startButton = doc.getElementById('batch-start');
   const cancelButton = doc.getElementById('batch-cancel');
   const batchStatus = doc.getElementById('batch-status');
@@ -61,6 +63,8 @@ export function initApp(doc = document) {
     masked: true,
     controller: null,
     running: false,
+    bldregEnabled: false,
+    serviceKey: '',
   };
 
   const render = () => {
@@ -101,6 +105,23 @@ export function initApp(doc = document) {
       if (batchStatus) batchStatus.textContent = strings.batchIdle;
       return;
     }
+    let bldreg = { enabled: false };
+    if (state.bldregEnabled) {
+      const key = state.serviceKey.trim();
+      if (!key) {
+        if (batchStatus) {
+          batchStatus.classList.add('error');
+          batchStatus.textContent = strings.bldregKeyRequired;
+        }
+        return;
+      }
+      if (!window.confirm(strings.bldregConfirm)) {
+        if (batchStatus) batchStatus.textContent = strings.bldregSkipped;
+        bldreg = { enabled: false };
+      } else {
+        bldreg = { enabled: true, serviceKey: key };
+      }
+    }
     state.controller = new AbortController();
     state.zipBlob = null;
     setRunning(true);
@@ -111,6 +132,7 @@ export function initApp(doc = document) {
         templateSource: state.templateSource,
         signal: state.controller.signal,
         assignments: state.assignments,
+        bldreg,
         BinaryDataFactory: offlineBinaryDataFactoryClass,
         onProgress: ({ done, total }) => {
           if (batchStatus) batchStatus.textContent = strings.batchProgress(done, total);
@@ -169,6 +191,17 @@ export function initApp(doc = document) {
           showError(status, error);
         }
       }
+    });
+  }
+
+  if (bldregEnabledInput) {
+    bldregEnabledInput.addEventListener('change', () => {
+      state.bldregEnabled = Boolean(bldregEnabledInput.checked);
+    });
+  }
+  if (bldregKeyInput) {
+    bldregKeyInput.addEventListener('input', () => {
+      state.serviceKey = bldregKeyInput.value;
     });
   }
 

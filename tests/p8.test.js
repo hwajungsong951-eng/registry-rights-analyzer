@@ -1,0 +1,268 @@
+// P8: 내장 법정동 코드표·건축물대장 API(모의)·기본 비활성·키 비저장·D열. P7 보완(P8 관련) 포함.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import ExcelJS from 'exceljs';
+import { unzipSync, strFromU8 } from 'fflate';
+import { createCanvas } from '@napi-rs/canvas';
+import '../src/pdf/compat.js';
+import { runBatch } from '../src/batch/pipeline.js';
+import { writeWorkbook } from '../src/excel/writer.js';
+import {
+  extractDongName,
+  lookupBjd,
+  parcelToApi,
+  splitLegalDongCode,
+} from '../src/api/bjd.js';
+import {
+  AUTH_ERROR_MESSAGE,
+  BLDREG_BASE_URL,
+  buildBrTitleUrl,
+  fetchBrTitle,
+  parseBrTitle,
+  resolveBuildingYears,
+} from '../src/api/bldreg.js';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const pdfDir = path.join(root, 'fixtures', 'pdf');
+const apiDir = path.join(root, 'fixtures', 'api');
+const RUN_DATE = '2026-12-05';
+const templateBuf = fs.readFileSync(path.join(root, 'template_blank.xlsx'));
+const mapping = JSON.parse(fs.readFileSync(path.join(root, 'cell_mapping.json'), 'utf8'));
+const unitCases = JSON.parse(fs.readFileSync(path.join(root, 'fixtures', 'unit_cases.json'), 'utf8'));
+const normalNames = fs.readdirSync(pdfDir).filter((name) => name.endsWith('.pdf')).sort();
+const file = (name) => ({ name, data: new Uint8Array(fs.readFileSync(path.join(pdfDir, name))) });
+
+const fixture = (name) => JSON.parse(fs.readFileSync(path.join(apiDir, name), 'utf8'));
+const mockResponse = (payload) => ({ ok: true, text: async () => JSON.stringify(payload) });
+
+test('address_to_bjd 18건과 legal_dong_code.split 이 bjd_match.py 와 같은 결과', () => {
+  for (const item of unitCases.address_to_bjd) {
+    const result = lookupBjd(item.address);
+    assert.equal(result.code, item.code, `${item.address}: 코드`);
+    assert.equal(result.warning || null, item.warning || null, `${item.address}: 경고`);
+    if (item.reason) assert.equal(result.reason, item.reason, `${item.address}: 사유`);
+  }
+  assert.deepEqual(splitLegalDongCode(unitCases.legal_dong_code.split.code), unitCases.legal_dong_code.split);
+});
+
+test('parcel_to_api 4건: 산/부번/0패딩', () => {
+  for (const item of unitCases.parcel_to_api) {
+    assert.deepEqual(
+      parcelToApi(item.address),
+      { bun: item.bun, ji: item.ji, platGbCd: item.platGbCd },
+      item.address,
+    );
+  }
+});
+
+test('모의 응답 5종: 단건·복수(동명 일치)·useAprDay 없음·결과 없음·키 오류', () => {
+  const single = parseBrTitle(fixture('title_single.json'), {});
+  assert.equal(single.ok, true);
+  assert.equal(single.year, '2026');
+
+  const multi = parseBrTitle(fixture('title_multi_dong.json'), { dongNm: '가동' });
+  assert.equal(multi.year, '2026');
+  assert.equal(multi.items.length, 2);
+
+  const noMatch = parseBrTitle(fixture('title_multi_dong.json'), { dongNm: '다동' });
+  assert.equal(noMatch.year, null);
+  assert.equal(noMatch.note, '건축년도 확인 필요');
+
+  const noUse = parseBrTitle(fixture('title_no_useAprDay.json'), {});
+  assert.equal(noUse.year, null);
+  assert.equal(noUse.note, '건축년도 확인 필요');
+
+  const empty = parseBrTitle(fixture('title_empty.json'), {});
+  assert.equal(empty.year, null);
+  assert.equal(empty.note, '건축년도 확인 필요');
+
+  const keyError = parseBrTitle(fixture('error_key.json'), {});
+  assert.equal(keyError.ok, false);
+  assert.equal(keyError.authError, true);
+  assert.equal(keyError.year, null);
+  assert.equal(keyError.error, AUTH_ERROR_MESSAGE);
+});
+
+test('XML 응답도 최소 파서로 useAprDay 를 읽는다', () => {
+  const xml =
+    '<response><header><resultCode>00</resultCode><resultMsg>NORMAL</resultMsg></header>' +
+    '<body><items><item><dongNm>가동</dongNm><useAprDay>20250101</useAprDay></item></items></body></response>';
+  const parsed = parseBrTitle(xml, { dongNm: '가동' });
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.year, '2025');
+});
+
+test('요청 URL: 5+5 코드·산/부번 0패딩·_type=json, 인증키는 한 번 인코딩', () => {
+  const url = buildBrTitleUrl({
+    serviceKey: 'a+b&c',
+    code: '4159125322',
+    platGbCd: '1',
+    bun: '12',
+    ji: '3',
+  });
+  assert.ok(url.startsWith(`${BLDREG_BASE_URL}/getBrTitleInfo?`));
+  assert.match(url, /sigunguCd=41591/);
+  assert.match(url, /bjdongCd=25322/);
+  assert.match(url, /platGbCd=1/);
+  assert.match(url, /bun=0012/);
+  assert.match(url, /ji=0003/);
+  assert.match(url, /_type=json/);
+  assert.match(url, /serviceKey=a%2Bb%26c/);
+  assert.ok(!url.includes('a+b&c'), '키 원문이 URL 에 그대로 남으면 안 된다.');
+});
+
+test('resolveBuildingYears: 코드 매칭 실패 W23, 단건/복수 동명, 동시 3건 이하', async () => {
+  const docs = [
+    { file: 'A', type: '건물', properties: [{ kind: 'building', address: '경기도 수원시 영통구 영통동 1' }] },
+    { file: 'B', type: '건물', properties: [{ kind: 'building', address: '경기도 수원시 영통구 영통동 2 가동' }] },
+    { file: 'C', type: '집합건물', properties: [{ kind: 'unit', address: '경기도 화성시 향남읍' }] },
+  ];
+  let active = 0;
+  let maxActive = 0;
+  const fetchImpl = async (url) => {
+    active += 1;
+    maxActive = Math.max(maxActive, active);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    active -= 1;
+    const bun = new URL(url).searchParams.get('bun');
+    return mockResponse(fixture(bun === '0002' ? 'title_multi_dong.json' : 'title_single.json'));
+  };
+
+  const resolved = await resolveBuildingYears(docs, { serviceKey: 'test-key', fetchImpl });
+  assert.equal(resolved.results.get('A').year, '2026');
+  assert.equal(resolved.results.get('B').year, '2026');
+  assert.equal(resolved.results.get('C').warning, 'W23');
+  assert.equal(resolved.results.get('C').reason, 'ri_required');
+  assert.ok(maxActive <= 3, `동시 호출 ${maxActive} > 3`);
+  assert.equal(resolved.called, 2);
+});
+
+test('resolveBuildingYears: 키 오류면 남은 호출을 중단하고 계속 진행한다', async () => {
+  const docs = [1, 2, 3, 4, 5].map((n) => ({
+    file: `F${n}`,
+    type: '건물',
+    properties: [{ kind: 'building', address: `경기도 수원시 영통구 영통동 ${n}` }],
+  }));
+  let calls = 0;
+  const fetchImpl = async () => {
+    calls += 1;
+    return mockResponse(fixture('error_key.json'));
+  };
+  const resolved = await resolveBuildingYears(docs, { serviceKey: 'bad-key', fetchImpl, concurrency: 3 });
+  assert.ok(resolved.keyError, '키 오류를 반환해야 한다.');
+  assert.equal(resolved.keyError.error, AUTH_ERROR_MESSAGE);
+  assert.ok(calls <= 3, `키 오류 후 추가 호출 ${calls}`);
+  assert.equal(resolved.results.get('F1').year, null);
+});
+
+test('기본 설정에서 P7 8개 PDF 전체 처리 중 fetch 호출 0회(코드표 fetch 포함)', async () => {
+  const original = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    throw new Error('fetch 호출 금지');
+  };
+  try {
+    const result = await runBatch(normalNames.map(file), {
+      template: templateBuf,
+      mapping,
+      runDate: RUN_DATE,
+      createCanvas,
+    });
+    assert.equal(calls, 0, '기본 설정에서 fetch 가 호출되면 안 된다.');
+    assert.equal(result.report.bldreg.enabled, false);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test('건축년도 활성 + 지번 매칭 실패 → W23, D 공란, 비고, API 호출 0', async () => {
+  let calls = 0;
+  const { report, zipBlob } = await runBatch([file(normalNames[6])], {
+    template: templateBuf,
+    mapping,
+    runDate: RUN_DATE,
+    createCanvas,
+    bldreg: {
+      enabled: true,
+      serviceKey: 'test-key',
+      fetchImpl: async () => {
+        calls += 1;
+        return mockResponse(fixture('title_single.json'));
+      },
+    },
+  });
+  const key = normalNames[6].replace(/\.pdf$/i, '');
+  assert.equal(calls, 0, '법정동 매칭 실패면 API 를 호출하지 않는다.');
+  assert.ok(report.files[key].codes.includes('W23'));
+  assert.equal(report.bldreg.enabled, true);
+  assert.equal(report.bldreg.called, 0);
+
+  const zip = unzipSync(new Uint8Array(await zipBlob.arrayBuffer()));
+  const xlsxName = Object.keys(zip).find((name) => name.endsWith('.xlsx'));
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(Buffer.from(zip[xlsxName]));
+  const ws = wb.getWorksheet('양식');
+  assert.equal(ws.getCell('D18').value, null, '건축년도는 공란');
+  assert.match(String(ws.getCell('R18').value || ''), /건축년도 확인 필요/);
+});
+
+test('D열: builtYear 가 있으면 건물 첫 행에 숫자 연도를 쓴다', async () => {
+  const groups = JSON.parse(fs.readFileSync(path.join(root, 'fixtures', 'groups', 'expected_groups.json'), 'utf8'));
+  const group = JSON.parse(JSON.stringify(groups[1]));
+  group.building[0].builtYear = 2026;
+  const buffer = await writeWorkbook(templateBuf, group, mapping);
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(buffer);
+  assert.equal(wb.getWorksheet('양식').getCell('D18').value, 2026);
+});
+
+test('인증키는 dist·localStorage·로그·URL 해시에 저장되지 않는다', async () => {
+  const mockKey = 'MOCKKEY-1234567890-SECRET';
+  const dist = fs.readFileSync(path.join(root, 'dist', '권리분석.html'), 'utf8');
+  assert.ok(!dist.includes(mockKey), 'dist 에 키가 남으면 안 된다.');
+
+  const source = fs.readFileSync(path.join(root, 'src', 'api', 'bldreg.js'), 'utf8');
+  for (const forbidden of ['localStorage', 'sessionStorage', 'document.cookie', 'location.hash', 'console.log']) {
+    assert.ok(!source.includes(forbidden), `bldreg.js 에 ${forbidden} 가 있으면 안 된다.`);
+  }
+
+  const docs = [
+    { file: 'A', type: '건물', properties: [{ kind: 'building', address: '경기도 수원시 영통구 영통동 1' }] },
+  ];
+  const resolved = await resolveBuildingYears(docs, {
+    serviceKey: mockKey,
+    fetchImpl: async () => mockResponse(fixture('title_single.json')),
+  });
+  assert.ok(!JSON.stringify([...resolved.results.entries()]).includes(mockKey));
+
+  const batch = await runBatch([file(normalNames[6])], {
+    template: templateBuf,
+    mapping,
+    runDate: RUN_DATE,
+    createCanvas,
+    bldreg: {
+      enabled: true,
+      serviceKey: mockKey,
+      fetchImpl: async () => mockResponse(fixture('title_single.json')),
+    },
+  });
+  assert.ok(!JSON.stringify(batch.report).includes(mockKey), '리포트에 키가 남으면 안 된다.');
+});
+
+test('번들에 내장 코드표의 시도명이 있고 CSP connect-src 는 API 호스트만 허용', () => {
+  const dist = fs.readFileSync(path.join(root, 'dist', '권리분석.html'), 'utf8');
+  assert.ok(dist.includes('전남광주통합특별시'), '내장 코드표 시도명');
+  assert.ok(dist.includes('전북특별자치도'), '내장 코드표 시도명');
+  assert.match(dist, /connect-src https:\/\/apis\.data\.go\.kr/);
+  assert.ok(!dist.includes('www.data.go.kr'), '코드표 출처 URL 은 번들에서 제거되어야 한다.');
+});
+
+test('extractDongName: 지번 뒤 동명만 뽑고 법정동 이름은 쓰지 않는다', () => {
+  assert.equal(extractDongName('가상도 시험군 시험읍 샘플리 77-1 가동'), '가동');
+  assert.equal(extractDongName('경기도 수원시 영통구 영통동 1'), '');
+  assert.equal(extractDongName('서울 어딘가 500 테스트아파트 제101동 제5층 제502호'), '101동');
+});

@@ -19,6 +19,17 @@ export const strings = {
   xlsxUseDefault: '기본 양식 사용',
   errorPrefix: '오류: ',
 
+  // P8 건축년도(선택)
+  bldregSectionTitle: '건축년도 (선택, 기본 호출 안 함)',
+  bldregEnable: '건축물대장 API로 D열 건축년도를 채운다',
+  bldregKeyLabel: '인증키 (메모리에만 보관하고 저장하지 않습니다)',
+  bldregHint: '기본은 호출하지 않습니다. 켜면 지번이 공공 API 서버로 전송됩니다.',
+  bldregConfirm: '이 지번이 공공 API 서버로 전송됩니다. 계속할까요?',
+  bldregKeyRequired: '건축물대장 API를 쓰려면 인증키를 입력하세요.',
+  bldregSkipped: '건축년도 API를 호출하지 않고 계속합니다.',
+  bldregBasis: '사용승인일 기준',
+  bldregError: '건축물대장 조회 실패(네트워크/키) — D열은 공란으로 두고 계속합니다.',
+
   // P7 일괄 처리·리포트
   batchSectionTitle: '3. 일괄 처리 (PDF 여러 개 → 시트별 xlsx ZIP)',
   batchChoose: '등기부 PDF 선택 (여러 개)',

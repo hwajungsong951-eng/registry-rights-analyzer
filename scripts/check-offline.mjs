@@ -13,7 +13,7 @@ const NETWORK_MODULE = path.join('src', 'api', 'bldreg.js');
  * 새 항목을 넣을 때는 왜 네트워크 요청이 아닌지 주석으로 남긴다.
  */
 const ALLOWED_URLS = [
-  // [API] 건축물대장 API 기본 URL (P8, 기본 비활성). CSP connect-src 'none' 상태에서는 호출 불가.
+  // [API] 건축물대장 API 기본 URL (P8, 기본 비활성). CSP connect-src 는 이 호스트만 허용한다.
   { re: /^https:\/\/apis\.data\.go\.kr(?:\/|$)/, reason: '건축물대장 API 기본 URL' },
 
   // [XML] OOXML·XFA·XML 네임스페이스 식별자 (파일 형식 내부 문자열, 요청 아님)
@@ -106,7 +106,7 @@ function checkExternalRefs(html) {
 
 function checkCsp(html) {
   const expected =
-    "default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'";
+    "default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; connect-src https://apis.data.go.kr";
   const match = html.match(/Content-Security-Policy"\s+content="([^"]+)"/i);
   if (!match) return 'CSP 메타 태그를 찾지 못했습니다.';
   const actual = match[1].trim().replace(/\s+/g, ' ');

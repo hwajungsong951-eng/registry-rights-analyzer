@@ -420,6 +420,11 @@ export function groupFiles(extractions, options = {}) {
         addWarning(bag, file, 'W18', '가치평가 비대상 지목 포함');
       }
 
+      // P8: 건축년도 코드 매칭 실패(W23)를 리포트 코드로 남긴다.
+      if ((doc.warnings || []).includes('W23')) {
+        addWarning(bag, file, 'W23', '건축년도 확인 필요');
+      }
+
       const producer = norm(doc.producer).toLowerCase();
       if (producer.includes('printtopdf')) addWarning(bag, file, 'W13', '생성기 Print-To-PDF');
 
