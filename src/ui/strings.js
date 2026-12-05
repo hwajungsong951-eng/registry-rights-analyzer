@@ -30,6 +30,18 @@ export const strings = {
   bldregBasis: '사용승인일(연·월) 기준',
   bldregError: '건축물대장 조회 실패(네트워크/키) — D열은 공란으로 두고 계속합니다.',
 
+  // 토지 공시지가(vworld, 선택)
+  landPriceSectionTitle: '토지 공시지가 (선택, 기본 호출 안 함)',
+  landPriceEnable: '토지 G열 공시지가를 채운다 (원/㎡, 최신 기준)',
+  landPriceKeyLabel: 'vworld 인증키 (메모리에만 보관하고 저장하지 않습니다)',
+  landPriceDomainLabel: 'vworld 등록 도메인',
+  landPriceHint: '기본은 호출하지 않습니다. 켜면 토지 지번이 vworld 서버로 전송됩니다. 건물·집합건물은 제외합니다.',
+  landPriceConfirm: '토지 지번이 vworld 서버로 전송됩니다. 계속할까요?',
+  landPriceKeyRequired: '공시지가 API를 쓰려면 vworld 인증키를 입력하세요.',
+  landPriceSkipped: '공시지가 API를 호출하지 않고 계속합니다.',
+  landPriceBasis: (year) => `공시지가 ${year || '최신'} 기준`,
+  landPriceError: '공시지가 조회 실패(vworld 키/네트워크) — G열은 공란으로 두고 계속합니다.',
+
   // P7 일괄 처리·리포트
   batchSectionTitle: '3. 일괄 처리 (PDF 여러 개 → 시트별 xlsx ZIP)',
   batchChoose: '등기부 PDF 선택 (여러 개)',

@@ -181,6 +181,28 @@ export function parcelToApi(address) {
   };
 }
 
+/**
+ * 주소 → PNU(19자리). 법정동코드(10) + 필지구분(1: 일반, 2: 산) + 본번(4) + 부번(4).
+ * 공시지가 API는 PNU를 요구한다. 여러 필지가 적힌 주소는 첫 필지를 쓴다.
+ */
+export function pnuFromAddress(address) {
+  const bjd = lookupBjd(address);
+  if (!bjd.ok) return { ok: false, pnu: null, code: null, reason: bjd.reason };
+  const text = String(address == null ? '' : address)
+    .split('[도로명주소]')[0]
+    .replace(/\s+/g, ' ')
+    .trim();
+  // 법정동 이름 뒤의 첫 지번. '중앙동1가 2'처럼 동명 안의 숫자는 공백이 없어 건너뛴다.
+  const match = /(?:^|\s)(산\s*)?(\d+)(?:\s*-\s*(\d+))?/.exec(text);
+  if (!match) return { ok: false, pnu: null, code: bjd.code, reason: 'no_jibun' };
+  const landType = match[1] ? '2' : '1';
+  const bun = match[2].padStart(4, '0');
+  const ji = (match[3] || '0').padStart(4, '0');
+  const pnu = `${bjd.code}${landType}${bun}${ji}`;
+  if (!/^\d{19}$/.test(pnu)) return { ok: false, pnu: null, code: bjd.code, reason: 'bad_pnu' };
+  return { ok: true, pnu, code: bjd.code, reason: null };
+}
+
 /** 등기부 건물 주소에서 지번 뒤의 동명(가동, 101동 등)을 뽑는다. 법정동 이름은 쓰지 않는다. */
 export function extractDongName(address) {
   const head = String(address == null ? '' : address).split('[도로명주소]')[0].trim();

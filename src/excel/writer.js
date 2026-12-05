@@ -188,11 +188,23 @@ export async function writeWorkbook(templateBuf, sheetGroup, mapping) {
     worksheet.getCell(`B${row}`).value = property.address;
     worksheet.getCell(`C${row}`).value = property.category;
     worksheet.getCell(`E${row}`).value = property.area;
+    if (property.landPrice != null && property.landPrice !== '') {
+      const cell = worksheet.getCell(`G${row}`);
+      const price = Number(property.landPrice);
+      cell.value = Number.isNaN(price) ? property.landPrice : price;
+      cell.numFmt = THOUSAND_WON_FORMAT;
+    }
     for (const mark of property.marks || []) worksheet.getCell(`${mortgageColumns[mark]}${row}`).value = 'O';
     setRowSum(row, property.marks);
     worksheet.getCell(`${ownerColumn}${row}`).value = property.owner;
     if (property.remark) worksheet.getCell(`${remarkColumn}${row}`).value = property.remark;
   });
+  const landPriceYears = landRows
+    .map((property) => Number(property.landPriceYear))
+    .filter((year) => Number.isFinite(year) && year > 0);
+  if (landPriceYears.length) {
+    worksheet.getCell('G5').value = `공시 지가 (${Math.max(...landPriceYears)})`;
+  }
 
   let sequence = 0;
   buildingRows.forEach((property, index) => {

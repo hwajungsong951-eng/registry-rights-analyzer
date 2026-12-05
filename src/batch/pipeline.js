@@ -9,7 +9,7 @@ import { parseDoc } from '../parse/doc.js';
 import { buildStrikeContext } from '../domain/strike.js';
 import { analyzeDoc } from '../domain/semantic.js';
 import { applyManualAssignments, groupFiles } from '../domain/grouping.js';
-import { AUTH_ERROR_MESSAGE, resolveBuildingYears } from '../api/bldreg.js';
+import { AUTH_ERROR_MESSAGE, LAND_PRICE_ERROR_MESSAGE, resolveBuildingYears, resolveLandPrices } from '../api/bldreg.js';
 import { validateTemplate } from '../excel/mapping.js';
 import { TemplateError, writeWorkbook } from '../excel/writer.js';
 import { buildDiagnostics } from '../ui/diag.js';
@@ -462,6 +462,7 @@ export async function runBatch(files, options = {}) {
     manualChanges: [],
     incomplete: false,
     bldreg: { enabled: false },
+    landPrice: { enabled: false },
     diagnostics: buildDiagnostics([], { runDate }),
     summary: emptySummary(),
   });
@@ -569,6 +570,26 @@ export async function runBatch(files, options = {}) {
     };
   }
 
+  let landPriceInfo = { enabled: false };
+  let landPrices = null;
+  if (options.landPrice && options.landPrice.enabled) {
+    const resolution = await resolveLandPrices(docs, { ...options.landPrice, runDate });
+    landPrices = new Map();
+    for (const [file, info] of resolution.results) landPrices.set(keyOf(file), info);
+    landPriceInfo = {
+      enabled: true,
+      considered: resolution.considered,
+      requests: resolution.requests,
+      called: resolution.called,
+      matched: resolution.matched,
+      failed: resolution.failed,
+      year: resolution.year,
+      keyError: resolution.keyError
+        ? { message: resolution.keyError.error || LAND_PRICE_ERROR_MESSAGE }
+        : null,
+    };
+  }
+
   const base = groupFiles(docs, { runDate, warnMonths });
   let grouped = base;
   const changes = assignmentChanges(base.sheets, assignments);
@@ -590,12 +611,28 @@ export async function runBatch(files, options = {}) {
     }
   }
 
+  // G열(공시지가)은 토지 행에만 붙인다. 건물·집합건물은 대상이 아니다.
+  if (landPrices) {
+    for (const sheet of grouped.sheets) {
+      for (const row of sheet.land || []) {
+        const info = landPrices.get(keyOf(row.src));
+        if (!info) continue;
+        if (info.price != null) {
+          row.landPrice = info.price;
+          row.landPriceYear = info.year;
+        }
+        if (info.note) row.remark = appendRemark(row.remark, info.note);
+      }
+    }
+  }
+
   const report = empty();
   report.cancelled = cancelled;
   report.incomplete = processed.some((item) => item.record.failed);
   report.manualChanges = changes;
   report.duplicates = duplicates;
   report.bldreg = bldregInfo;
+  report.landPrice = landPriceInfo;
 
   for (const item of processed) {
     const key = keyOf(item.record.file);

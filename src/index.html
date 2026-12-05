@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; connect-src https://apis.data.go.kr">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob: https://api.vworld.kr; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; connect-src https://apis.data.go.kr https://api.vworld.kr">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>등기부 권리분석</title>
 <style>
@@ -84,7 +84,7 @@
     이름 마스킹(기본 켬)
   </label>
   <div class="notice">
-    PDF·결과는 외부로 전송되지 않습니다(건축물대장 사용 옵션 제외).
+    PDF·결과는 외부로 전송되지 않습니다(건축물대장·공시지가 사용 옵션 제외).
     열람용 PDF는 결과가 <strong>열람용 기준</strong>으로 표시됩니다.
   </div>
 </div>
@@ -101,7 +101,22 @@
 </div>
 
 <div class="panel">
-  <h2>5. 일괄 처리</h2>
+  <h2>5. 토지 공시지가 (선택)</h2>
+  <label class="check-row" for="landprice-enabled">
+    <input id="landprice-enabled" type="checkbox">
+    토지 G열 공시지가를 채운다 (원/㎡, 최신 기준)
+  </label>
+  <label for="landprice-key">vworld 인증키 (메모리에만 보관하고 저장하지 않습니다)</label>
+  <input id="landprice-key" type="password" autocomplete="off" spellcheck="false">
+  <div class="option-row">
+    <label for="landprice-domain">vworld 등록 도메인</label>
+    <input id="landprice-domain" type="text" value="localhost" spellcheck="false">
+  </div>
+  <div class="status">기본은 호출하지 않습니다. 켜면 토지 지번이 vworld 서버로 전송됩니다. 건물·집합건물은 제외합니다.</div>
+</div>
+
+<div class="panel">
+  <h2>6. 일괄 처리</h2>
   <button id="batch-start" type="button" class="primary">분석 시작</button>
   <button id="batch-cancel" type="button">취소</button>
   <div id="batch-status" class="status" role="status" aria-live="polite">PDF를 선택하고 분석을 시작하세요.</div>

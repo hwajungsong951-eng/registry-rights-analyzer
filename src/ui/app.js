@@ -47,6 +47,9 @@ export function initApp(doc = document) {
   const xlsxOutput = doc.getElementById('xlsx-output');
   const bldregEnabledInput = doc.getElementById('bldreg-enabled');
   const bldregKeyInput = doc.getElementById('bldreg-key');
+  const landPriceEnabledInput = doc.getElementById('landprice-enabled');
+  const landPriceKeyInput = doc.getElementById('landprice-key');
+  const landPriceDomainInput = doc.getElementById('landprice-domain');
   const warnMonthsInput = doc.getElementById('warn-months');
   const coOwnerSelect = doc.getElementById('coowner-assign');
   const maskDefaultInput = doc.getElementById('mask-default');
@@ -69,6 +72,9 @@ export function initApp(doc = document) {
     running: false,
     bldregEnabled: false,
     serviceKey: '',
+    landPriceEnabled: false,
+    vworldKey: '',
+    vworldDomain: 'localhost',
     warnMonths: 3,
     coOwnerAssign: 'set',
   };
@@ -129,6 +135,27 @@ export function initApp(doc = document) {
         bldreg = { enabled: true, serviceKey: key };
       }
     }
+    let landPrice = { enabled: false };
+    if (state.landPriceEnabled) {
+      const key = state.vworldKey.trim();
+      if (!key) {
+        if (batchStatus) {
+          batchStatus.classList.add('error');
+          batchStatus.textContent = strings.landPriceKeyRequired;
+        }
+        return;
+      }
+      if (!window.confirm(strings.landPriceConfirm)) {
+        if (batchStatus) batchStatus.textContent = strings.landPriceSkipped;
+        landPrice = { enabled: false };
+      } else {
+        landPrice = {
+          enabled: true,
+          key,
+          domain: state.vworldDomain.trim() || 'localhost',
+        };
+      }
+    }
     state.controller = new AbortController();
     state.zipBlob = null;
     setRunning(true);
@@ -140,6 +167,7 @@ export function initApp(doc = document) {
         signal: state.controller.signal,
         assignments: state.assignments,
         bldreg,
+        landPrice,
         warnMonths: state.warnMonths,
         coOwnerAssign: state.coOwnerAssign,
         BinaryDataFactory: offlineBinaryDataFactoryClass,
@@ -234,6 +262,22 @@ export function initApp(doc = document) {
     bldregKeyInput.addEventListener('input', () => {
       state.serviceKey = bldregKeyInput.value;
     });
+  }
+  if (landPriceEnabledInput) {
+    landPriceEnabledInput.addEventListener('change', () => {
+      state.landPriceEnabled = Boolean(landPriceEnabledInput.checked);
+    });
+  }
+  if (landPriceKeyInput) {
+    landPriceKeyInput.addEventListener('input', () => {
+      state.vworldKey = landPriceKeyInput.value;
+    });
+  }
+  if (landPriceDomainInput) {
+    landPriceDomainInput.addEventListener('input', () => {
+      state.vworldDomain = landPriceDomainInput.value;
+    });
+    state.vworldDomain = landPriceDomainInput.value || 'localhost';
   }
 
   if (warnMonthsInput) {

@@ -121,6 +121,14 @@ export function renderReport(container, report, options = {}) {
   if (report.bldreg && report.bldreg.enabled) {
     container.append(el('span', { className: 'badge accent', textContent: strings.bldregBasis }));
   }
+  if (report.landPrice && report.landPrice.enabled) {
+    container.append(
+      el('span', {
+        className: 'badge accent',
+        textContent: strings.landPriceBasis(report.landPrice.year),
+      }),
+    );
+  }
 
   // P7 보완: 실패한 PDF 목록과 코드를 표 맨 위에 따로 보여 준다.
   if (report.failed.length) {
@@ -135,6 +143,9 @@ export function renderReport(container, report, options = {}) {
   }
   if (report.bldreg && report.bldreg.keyError) {
     container.append(el('div', { className: 'report-error' }, [strings.bldregError]));
+  }
+  if (report.landPrice && report.landPrice.keyError) {
+    container.append(el('div', { className: 'report-error' }, [strings.landPriceError]));
   }
   if (report.duplicates && report.duplicates.length) {
     container.append(

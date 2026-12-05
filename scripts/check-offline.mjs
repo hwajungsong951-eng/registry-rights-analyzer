@@ -15,6 +15,8 @@ const NETWORK_MODULE = path.join('src', 'api', 'bldreg.js');
 const ALLOWED_URLS = [
   // [API] 건축물대장 API 기본 URL (P8, 기본 비활성). CSP connect-src 는 이 호스트만 허용한다.
   { re: /^https:\/\/apis\.data\.go\.kr(?:\/|$)/, reason: '건축물대장 API 기본 URL' },
+  // [API] vworld 개별공시지가 JSONP (선택, 기본 비활성). 스크립트 로딩 호스트.
+  { re: /^https:\/\/api\.vworld\.kr(?:[/;]|$)/, reason: 'vworld 공시지가 JSONP' },
 
   // [XML] OOXML·XFA·XML 네임스페이스 식별자 (파일 형식 내부 문자열, 요청 아님)
   { re: /^https?:\/\/schemas\.openxmlformats\.org\//, reason: 'OOXML 네임스페이스' },
@@ -106,7 +108,7 @@ function checkExternalRefs(html) {
 
 function checkCsp(html) {
   const expected =
-    "default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; connect-src https://apis.data.go.kr";
+    "default-src 'none'; script-src 'unsafe-inline' blob: https://api.vworld.kr; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:; connect-src https://apis.data.go.kr https://api.vworld.kr";
   const match = html.match(/Content-Security-Policy"\s+content="([^"]+)"/i);
   if (!match) return 'CSP 메타 태그를 찾지 못했습니다.';
   const actual = match[1].trim().replace(/\s+/g, ' ');
