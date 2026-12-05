@@ -1,6 +1,6 @@
 // P7: 처리 결과 리포트 화면. 이름은 기본 마스킹하고 토글로 해제한다.
 import { maskText, maskTitle } from './mask.js';
-import { strings } from './strings.js';
+import { strings, messageForCode } from './strings.js';
 
 function el(tag, props = {}, children = []) {
   const node = document.createElement(tag);
@@ -32,6 +32,13 @@ function collectNames(report) {
     for (const part of String(sheet.title || '').split('·')) if (part) names.add(part);
   }
   return [...names];
+}
+
+/** 상세 메시지가 없으면 코드별 고정 문구(strings.js)로 채운다. */
+function fileMessages(file) {
+  const explicit = (file.messages || []).filter(Boolean);
+  if (explicit.length) return explicit;
+  return (file.codes || []).map((code) => messageForCode(code)).filter(Boolean);
 }
 
 export function downloadBlob(blob, filename) {
@@ -129,6 +136,16 @@ export function renderReport(container, report, options = {}) {
   if (report.bldreg && report.bldreg.keyError) {
     container.append(el('div', { className: 'report-error' }, [strings.bldregError]));
   }
+  if (report.duplicates && report.duplicates.length) {
+    container.append(
+      el('div', { className: 'report-failed-top' }, [
+        el('strong', { textContent: `${strings.reportDuplicatesTitle}: ` }),
+        report.duplicates
+          .map((row) => `PDF${String(row.no).padStart(3, '0')} [${row.code}]`)
+          .join(', '),
+      ]),
+    );
+  }
 
   if (report.template && report.template.warnings && report.template.warnings.length) {
     container.append(section(strings.reportTemplateWarning));
@@ -148,13 +165,16 @@ export function renderReport(container, report, options = {}) {
     container.append(
       table(
         [strings.tableNo, strings.tableType, strings.tableGrade, strings.tableCodes, strings.tableMessages],
-        report.fileList.map((file) => [
-          String(file.no).padStart(3, '0'),
-          file.type || '-',
-          file.grade || '-',
-          (file.codes || []).join(', '),
-          masked ? maskText((file.messages || []).join(' / '), names) : (file.messages || []).join(' / '),
-        ]),
+        report.fileList.map((file) => {
+          const messages = fileMessages(file);
+          return [
+            String(file.no).padStart(3, '0'),
+            file.type || '-',
+            file.grade || '-',
+            (file.codes || []).join(', '),
+            masked ? maskText(messages.join(' / '), names) : messages.join(' / '),
+          ];
+        }),
       ),
     );
   }

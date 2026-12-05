@@ -39,17 +39,23 @@
   .check-row { display: flex; align-items: center; gap: 6px; color: #1f2328; }
   input[type=password] { font: inherit; font-size: 12px; padding: 4px 6px; width: 360px; max-width: 100%; }
   .report-failed-top { background: #fff1f0; border: 1px solid #ff818266; border-radius: 6px; padding: 8px 10px; color: #cf222e; font-size: 12px; margin: 8px 0; }
+  .dropzone { margin-top: 10px; border: 1px dashed #9aa4b2; border-radius: 8px; padding: 14px; text-align: center; font-size: 12px; color: #57606a; background: #fbfcfd; }
+  .dropzone.over { border-color: #1f883d; background: #f0fff4; color: #1a7f37; }
+  .option-row { display: flex; align-items: center; gap: 10px; margin: 6px 0; font-size: 12px; color: #1f2328; }
+  .option-row input[type=number] { width: 72px; }
+  .notice { font-size: 12px; color: #57606a; margin-top: 10px; line-height: 1.5; }
 </style>
 </head>
 <body>
 <h1>등기부 권리분석</h1>
-<div class="sub">오프라인 단일 파일 · PDF 여러 개 → 시트별 xlsx ZIP (P7)</div>
+<div class="sub">오프라인 단일 파일 · PDF 여러 개 → 시트별 xlsx ZIP (P9)</div>
 
 <div class="panel">
   <h2>1. 등기부 PDF</h2>
   <label for="pdf-input">PDF 선택 (여러 개)</label>
   <input id="pdf-input" type="file" accept="application/pdf,.pdf" multiple>
-  <div id="pdf-status" class="status">PDF를 선택하세요.</div>
+  <div id="pdf-drop" class="dropzone">PDF 파일을 여기로 끌어 놓아도 됩니다.</div>
+  <div id="pdf-status" class="status" role="status" aria-live="polite">PDF를 선택하세요.</div>
 </div>
 
 <div class="panel">
@@ -62,7 +68,30 @@
 </div>
 
 <div class="panel">
-  <h2>3. 건축년도 (선택)</h2>
+  <h2>3. 옵션</h2>
+  <div class="option-row">
+    <label for="warn-months">열람일 경고 개월</label>
+    <input id="warn-months" type="number" min="0" max="36" step="1" value="3">
+  </div>
+  <div class="option-row">
+    <label for="coowner-assign">공유 묶음</label>
+    <select id="coowner-assign">
+      <option value="set">소유자 집합(set, 기본)</option>
+      <option value="debtor">채무자 기준(debtor, 미구현)</option>
+    </select>
+  </div>
+  <label class="check-row" for="mask-default">
+    <input id="mask-default" type="checkbox" checked>
+    이름 마스킹(기본 켬)
+  </label>
+  <div class="notice">
+    PDF·결과는 외부로 전송되지 않습니다(건축물대장 사용 옵션 제외).
+    열람용 PDF는 결과가 <strong>열람용 기준</strong>으로 표시됩니다.
+  </div>
+</div>
+
+<div class="panel">
+  <h2>4. 건축년도 (선택)</h2>
   <label class="check-row" for="bldreg-enabled">
     <input id="bldreg-enabled" type="checkbox">
     건축물대장 API로 D열 건축년도를 채운다 (사용승인일 기준)
@@ -73,10 +102,10 @@
 </div>
 
 <div class="panel">
-  <h2>4. 일괄 처리</h2>
+  <h2>5. 일괄 처리</h2>
   <button id="batch-start" type="button" class="primary">분석 시작</button>
   <button id="batch-cancel" type="button">취소</button>
-  <div id="batch-status" class="status">PDF를 선택하고 분석을 시작하세요.</div>
+  <div id="batch-status" class="status" role="status" aria-live="polite">PDF를 선택하고 분석을 시작하세요.</div>
   <div id="batch-report"></div>
 </div>
 

@@ -95,7 +95,7 @@ test('XML 응답도 최소 파서로 useAprDay 를 읽는다', () => {
   assert.equal(parsed.year, '2025');
 });
 
-test('요청 URL: 5+5 코드·산/부번 0패딩·_type=json, 인증키는 한 번 인코딩', () => {
+test('요청 URL: 5+5 코드·산/부번 0패딩·_type=json, 인증키는 % 포함 시 재인코딩하지 않음', () => {
   const url = buildBrTitleUrl({
     serviceKey: 'a+b&c',
     code: '4159125322',
@@ -112,6 +112,15 @@ test('요청 URL: 5+5 코드·산/부번 0패딩·_type=json, 인증키는 한 �
   assert.match(url, /_type=json/);
   assert.match(url, /serviceKey=a%2Bb%26c/);
   assert.ok(!url.includes('a+b&c'), '키 원문이 URL 에 그대로 남으면 안 된다.');
+
+  const encoded = buildBrTitleUrl({
+    serviceKey: 'a%2Bb%26c',
+    code: '4159125322',
+    bun: '12',
+    ji: '3',
+  });
+  assert.match(encoded, /serviceKey=a%2Bb%26c/);
+  assert.ok(!encoded.includes('%252B'), '% 가 있으면 다시 인코딩하면 안 된다.');
 });
 
 test('resolveBuildingYears: 코드 매칭 실패 W23, 단건/복수 동명, 동시 3건 이하', async () => {

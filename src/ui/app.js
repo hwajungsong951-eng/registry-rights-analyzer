@@ -40,12 +40,16 @@ export function initApp(doc = document) {
 
   const pdfInput = doc.getElementById('pdf-input');
   const pdfStatus = doc.getElementById('pdf-status');
+  const pdfDrop = doc.getElementById('pdf-drop');
   const xlsxInput = doc.getElementById('xlsx-input');
   const xlsxDefaultButton = doc.getElementById('xlsx-default');
   const xlsxStatus = doc.getElementById('xlsx-status');
   const xlsxOutput = doc.getElementById('xlsx-output');
   const bldregEnabledInput = doc.getElementById('bldreg-enabled');
   const bldregKeyInput = doc.getElementById('bldreg-key');
+  const warnMonthsInput = doc.getElementById('warn-months');
+  const coOwnerSelect = doc.getElementById('coowner-assign');
+  const maskDefaultInput = doc.getElementById('mask-default');
   const startButton = doc.getElementById('batch-start');
   const cancelButton = doc.getElementById('batch-cancel');
   const batchStatus = doc.getElementById('batch-status');
@@ -65,6 +69,8 @@ export function initApp(doc = document) {
     running: false,
     bldregEnabled: false,
     serviceKey: '',
+    warnMonths: 3,
+    coOwnerAssign: 'set',
   };
 
   const render = () => {
@@ -75,6 +81,7 @@ export function initApp(doc = document) {
       timingMs: state.timingMs,
       onMaskChange: (masked) => {
         state.masked = masked;
+        if (maskDefaultInput) maskDefaultInput.checked = masked;
         render();
       },
       onAssignmentsChange: (assignments) => {
@@ -133,6 +140,8 @@ export function initApp(doc = document) {
         signal: state.controller.signal,
         assignments: state.assignments,
         bldreg,
+        warnMonths: state.warnMonths,
+        coOwnerAssign: state.coOwnerAssign,
         BinaryDataFactory: offlineBinaryDataFactoryClass,
         onProgress: ({ done, total }) => {
           if (batchStatus) batchStatus.textContent = strings.batchProgress(done, total);
@@ -169,6 +178,28 @@ export function initApp(doc = document) {
     });
   }
 
+  const setDroppedFiles = (files) => {
+    state.files = [...(files || [])];
+    if (pdfStatus) {
+      pdfStatus.classList.remove('error');
+      pdfStatus.textContent = state.files.length
+        ? `${state.files.length}개 PDF 선택됨`
+        : strings.pdfIdle;
+    }
+  };
+  if (pdfDrop) {
+    pdfDrop.addEventListener('dragover', (event) => {
+      event.preventDefault();
+      pdfDrop.classList.add('over');
+    });
+    pdfDrop.addEventListener('dragleave', () => pdfDrop.classList.remove('over'));
+    pdfDrop.addEventListener('drop', (event) => {
+      event.preventDefault();
+      pdfDrop.classList.remove('over');
+      setDroppedFiles(event.dataTransfer && event.dataTransfer.files);
+    });
+  }
+
   if (xlsxInput) {
     xlsxInput.addEventListener('change', async () => {
       const file = xlsxInput.files && xlsxInput.files[0];
@@ -202,6 +233,29 @@ export function initApp(doc = document) {
   if (bldregKeyInput) {
     bldregKeyInput.addEventListener('input', () => {
       state.serviceKey = bldregKeyInput.value;
+    });
+  }
+
+  if (warnMonthsInput) {
+    const sync = () => {
+      const value = Number(warnMonthsInput.value);
+      state.warnMonths = Number.isFinite(value) && value >= 0 ? value : 3;
+    };
+    warnMonthsInput.addEventListener('input', sync);
+    sync();
+  }
+  if (coOwnerSelect) {
+    const sync = () => {
+      state.coOwnerAssign = coOwnerSelect.value === 'debtor' ? 'debtor' : 'set';
+    };
+    coOwnerSelect.addEventListener('change', sync);
+    sync();
+  }
+  if (maskDefaultInput) {
+    state.masked = Boolean(maskDefaultInput.checked);
+    maskDefaultInput.addEventListener('change', () => {
+      state.masked = Boolean(maskDefaultInput.checked);
+      render();
     });
   }
 

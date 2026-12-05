@@ -425,6 +425,14 @@ export function groupFiles(extractions, options = {}) {
         addWarning(bag, file, 'W23', '건축년도 확인 필요');
       }
 
+      // P9 보완: 회전 페이지·곡선 경로는 판독 확인이 필요하다.
+      if ((doc.warnings || []).includes('W25')) {
+        addWarning(bag, file, 'W25', '회전 페이지 포함 — 판독 확인 필요');
+      }
+      if ((doc.warnings || []).includes('W26')) {
+        addWarning(bag, file, 'W26', '곡선 경로 포함 — 판독 확인 필요');
+      }
+
       const producer = norm(doc.producer).toLowerCase();
       if (producer.includes('printtopdf')) addWarning(bag, file, 'W13', '생성기 Print-To-PDF');
 

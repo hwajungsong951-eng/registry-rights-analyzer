@@ -9,7 +9,7 @@ import { unzipSync, strFromU8 } from 'fflate';
 import { createCanvas } from '@napi-rs/canvas';
 import '../src/pdf/compat.js';
 import { pdfToPageModel } from '../src/pdf/adapter.js';
-import { runBatch, isViewingCopy } from '../src/batch/pipeline.js';
+import { runBatch, isOriginalRegistryPdf, isViewingCopy } from '../src/batch/pipeline.js';
 import { buildDiagnostics } from '../src/ui/diag.js';
 import { groupFiles, applyManualAssignments } from '../src/domain/grouping.js';
 import { validateTemplate } from '../src/excel/mapping.js';
@@ -440,8 +440,25 @@ test('열람용 워터마크가 있는 PDF는 리포트에 열람용 기준 배�
   assert.equal(report.viewBadge, true);
 });
 
-test('래스터 재렌더 조건: Print-To-PDF·W12 조건·원본 미식별 각각에서 돌고, 원본+벡터선은 생략', async () => {
-  const run = async (pdfName, producer) => {
+test('원본 PDF 판별: 빈 Info·1.4·A4 만 원본, Producer/다른 Info/버전/크기는 비원본', () => {
+  const base = {
+    producer: null,
+    info: { Producer: '', Creator: '', Title: '', Author: '' },
+    pdfVersion: '1.4',
+    pages: [{ w: 595.276, h: 841.89 }],
+  };
+  assert.equal(isOriginalRegistryPdf(base), true);
+  assert.equal(isOriginalRegistryPdf({ ...base, producer: 'Microsoft: Print To PDF' }), false);
+  assert.equal(isOriginalRegistryPdf({ ...base, info: { ...base.info, Producer: 'x' } }), false);
+  assert.equal(isOriginalRegistryPdf({ ...base, info: { ...base.info, Creator: 'x' } }), false);
+  assert.equal(isOriginalRegistryPdf({ ...base, info: { ...base.info, Title: 'x' } }), false);
+  assert.equal(isOriginalRegistryPdf({ ...base, info: { ...base.info, Author: 'x' } }), false);
+  assert.equal(isOriginalRegistryPdf({ ...base, pdfVersion: '1.7' }), false);
+  assert.equal(isOriginalRegistryPdf({ ...base, pages: [{ w: 600, h: 800 }] }), false);
+});
+
+test('래스터 재렌더: 비원본은 돌고, 원본은 벡터선 0+말소 연결일 때만 돈다', async () => {
+  const run = async (pdfName, overrides = {}) => {
     let calls = 0;
     await runBatch([file(pdfName)], {
       template: templateBuf,
@@ -450,7 +467,16 @@ test('래스터 재렌더 조건: Print-To-PDF·W12 조건·원본 미식별 각
       createCanvas,
       readPdf: async (bytes) => {
         const model = await pdfToPageModel(bytes);
-        return { ...model, producer };
+        const pages = model.pages.map((page, index) =>
+          index === 0 ? { ...page, ...(overrides.page || {}) } : page,
+        );
+        return {
+          ...model,
+          producer: overrides.producer === undefined ? null : overrides.producer,
+          info: overrides.info || { Producer: '', Creator: '', Title: '', Author: '' },
+          pdfVersion: overrides.pdfVersion || '1.4',
+          pages,
+        };
       },
       readRasterMasks: async () => {
         calls += 1;
@@ -460,10 +486,12 @@ test('래스터 재렌더 조건: Print-To-PDF·W12 조건·원본 미식별 각
     return calls;
   };
 
-  assert.equal(await run(normalNames[0], 'Microsoft: Print To PDF'), 1, 'Print-To-PDF');
-  assert.equal(await run(normalNames[7], '인터넷등기소'), 1, '벡터선 0 + 말소 연결');
-  assert.equal(await run(normalNames[0], null), 1, '원본 형식 미식별');
-  assert.equal(await run(normalNames[0], '인터넷등기소'), 0, '원본 형식 + 벡터선 존재');
+  assert.equal(await run(normalNames[0]), 0, '원본 + 벡터선 존재 → 생략');
+  assert.equal(await run(normalNames[7]), 1, '원본이지만 벡터선 0 + 말소 연결 → 재렌더');
+  assert.equal(await run(normalNames[0], { producer: 'Microsoft: Print To PDF' }), 1, 'Print-To-PDF');
+  assert.equal(await run(normalNames[0], { info: { Producer: '', Creator: 'x', Title: '', Author: '' } }), 1, 'Creator 있음');
+  assert.equal(await run(normalNames[0], { pdfVersion: '1.7' }), 1, '버전 1.7');
+  assert.equal(await run(normalNames[0], { page: { w: 600, h: 800 } }), 1, 'A4 아님');
 });
 
 test('같은 입력 두 번 실행 결과 동일(리포트·진단)', async () => {

@@ -62,9 +62,11 @@ export function buildBrTitleUrl(params = {}) {
   const code = safe(params.code);
   const sigunguCd = safe(params.sigunguCd || code.slice(0, 5));
   const bjdongCd = safe(params.bjdongCd || code.slice(5, 10));
-  const encodeServiceKey = params.encodeServiceKey !== false;
+  const rawServiceKey = safe(params.serviceKey);
+  // P8 보완: `%`가 있으면 이미 인코딩된 키로 보고 그대로 쓴다. 없으면 한 번만 인코딩한다.
+  const encodeServiceKey = params.encodeServiceKey === false ? false : !rawServiceKey.includes('%');
   const entries = [
-    ['serviceKey', safe(params.serviceKey), encodeServiceKey],
+    ['serviceKey', rawServiceKey, encodeServiceKey],
     ['sigunguCd', sigunguCd, true],
     ['bjdongCd', bjdongCd, true],
     ['platGbCd', safe(params.platGbCd || '0'), true],

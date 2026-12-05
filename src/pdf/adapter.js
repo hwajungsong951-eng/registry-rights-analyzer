@@ -96,17 +96,25 @@ function roundColor(color) {
 // ---------- 경로 해석 ----------
 function decodePath(data) {
   const commands = [];
-  if (!data) return commands;
+  let hasCurve = false;
+  if (!data) return { commands, hasCurve };
   const flat = data[0] instanceof Float32Array || (Array.isArray(data[0]) && data.length === 1) ? data[0] : data;
   for (let i = 0; i < flat.length; ) {
     const op = flat[i++];
     if (op === 0 || op === 1) commands.push([op, flat[i++], flat[i++]]);
-    else if (op === 2) commands.push([op, flat[i++], flat[i++], flat[i++], flat[i++], flat[i++], flat[i++]]);
-    else if (op === 3) commands.push([op, flat[i++], flat[i++], flat[i++], flat[i++]]);
-    else if (op === 4) commands.push([op]);
-    else break;
+    else if (op === 2) {
+      hasCurve = true;
+      commands.push([op, flat[i++], flat[i++], flat[i++], flat[i++], flat[i++], flat[i++]]);
+    } else if (op === 3) {
+      hasCurve = true;
+      commands.push([op, flat[i++], flat[i++], flat[i++], flat[i++]]);
+    } else if (op === 4) commands.push([op]);
+    else {
+      hasCurve = true;
+      break;
+    }
   }
-  return commands;
+  return { commands, hasCurve };
 }
 
 function isClosedRect(points, commands) {
@@ -132,6 +140,7 @@ async function readPage(page, pageNo) {
   const vsegs = [];
   const hsegs = [];
   const images = [];
+  let hasCurve = false;
 
   let ctm = IDENTITY.slice();
   const stack = [];
@@ -233,8 +242,10 @@ async function readPage(page, pageNo) {
       }
       case 'constructPath': {
         const paintOp = args[0];
-        const commands = decodePath(args[1]);
-        // TODO(P9): 곡선(curveTo/quadratic)은 직선 근사하지 않고 건너뛴다. 등기부 표는 직선만 쓴다.
+        const decoded = decodePath(args[1]);
+        const commands = decoded.commands;
+        if (decoded.hasCurve) hasCurve = true;
+        // 곡선(curveTo/quadratic)은 직선 근사하지 않고 건너뛴다. 경고 대상으로 표시한다.
         const points = commands
           .filter((c) => c[0] === 0 || c[0] === 1)
           .map((c) => applyMatrix(ctm, c[1], c[2]));
@@ -316,6 +327,8 @@ async function readPage(page, pageNo) {
     n: pageNo,
     w: round2(W),
     h: round2(H),
+    rotation: Number(page.rotate || 0),
+    curves: hasCurve,
     words,
     vsegs,
     hsegs,
@@ -325,6 +338,12 @@ async function readPage(page, pageNo) {
 
 function round2(v) {
   return Math.round(v * 100) / 100;
+}
+
+function pdfHeaderVersion(bytes) {
+  const head = String.fromCharCode(...Array.from(bytes.slice(0, 32)));
+  const match = /%PDF-(\d+\.\d+)/.exec(head);
+  return match ? match[1] : '';
 }
 
 /**
@@ -338,7 +357,8 @@ export async function pdfToPageModel(data, options = {}) {
   // File/Blob 을 직접 받아도 처리한다.
   const input = data && typeof data.arrayBuffer === 'function' && !(data instanceof Uint8Array) ? await data.arrayBuffer() : data;
   // pdf.js가 worker로 buffer를 transfer 하므로 호출자의 바이트를 보존한다.
-  const bytes = input instanceof Uint8Array ? input.slice() : new Uint8Array(input).slice();
+  // Buffer는 Uint8Array 하위형이지만 pdf.js 6이 거부하므로 일반 Uint8Array로 복사한다.
+  const bytes = input instanceof Uint8Array ? new Uint8Array(input) : new Uint8Array(input).slice();
   const params = {
     data: bytes,
     isEvalSupported: false,
@@ -354,8 +374,16 @@ export async function pdfToPageModel(data, options = {}) {
     for (let n = 1; n <= doc.numPages; n += 1) {
       pages.push(await readPage(await doc.getPage(n), n));
     }
+    const info = (meta && meta.info) || {};
     return {
-      producer: (meta && meta.info && meta.info.Producer) || null,
+      producer: info.Producer || null,
+      info: {
+        Producer: info.Producer || '',
+        Creator: info.Creator || '',
+        Title: info.Title || '',
+        Author: info.Author || '',
+      },
+      pdfVersion: info.PDFFormatVersion || pdfHeaderVersion(bytes),
       pages,
     };
   } finally {

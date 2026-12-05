@@ -44,6 +44,7 @@ export const strings = {
   reportSheetsTitle: '시트별',
   reportTemplateWarning: '양식 경고',
   reportFailedTitle: '처리 실패',
+  reportDuplicatesTitle: '중복 업로드',
   reportStaleTitle: '열람일 3개월 초과',
   reportNoRows: '표시할 항목이 없습니다.',
   reportViewBadge: '열람용 기준',
@@ -99,3 +100,40 @@ export const failureReasons = {
   E09: '양식 용량 초과',
   E99: '예상 밖 내부 오류',
 };
+
+/** P9: 코드별 고정 문구. 화면·리포트가 코드를 사람이 읽는 문구로 바꿀 때 쓴다. */
+export const warningMessages = {
+  W01: '순위번호–접수일 불일치',
+  W02: '면적 합계 불일치',
+  W03: '말소선 검출과 말소 등기 연결 불일치',
+  W04: '현재 유효사항 발급본(이력 불완전)',
+  W05: '고유번호/소재지 불일치',
+  W06: '공동담보 중복 가능',
+  W07: '공동담보 대상 미제출 부동산',
+  W08: '같은 층 면적 줄 2개 이상',
+  W09: '양식 칸에 대응 정보 없음',
+  W10: '근저당 설정일 상이',
+  W11: '같은 그룹 내 소유자 불일치',
+  W12: '말소선 미검출(이미지·흑백 가능)',
+  W13: '생성기가 Print-To-PDF',
+  W14: '열람일이 실행일 기준 3개월 초과',
+  W15: '소유자 판정 모호',
+  W16: '근저당 최고액 변경 반영',
+  W17: '일부이전 부기 존재',
+  W18: '비평가 지목 포함',
+  W19: '요약면 대조 차이',
+  W20: '근저당 열 과다',
+  W21: '공유 지분 물건/관련 시트',
+  W22: '근저당 전부이전 반영',
+  W23: '법정동 코드 매칭 실패',
+  W24: '근저당 채무자 변경 부기 존재',
+  W25: '회전 페이지 포함 — 판독 확인 필요',
+  W26: '곡선 경로 포함 — 판독 확인 필요',
+  W27: '중복 업로드',
+};
+
+export const codeMessages = { ...failureReasons, ...warningMessages };
+
+export function messageForCode(code) {
+  return codeMessages[code] || '';
+}

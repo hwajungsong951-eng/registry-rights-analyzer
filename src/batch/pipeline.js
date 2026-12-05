@@ -52,13 +52,37 @@ async function fileBytes(entry) {
 
 const isPrintToPdf = (producer) => compact(producer).toLowerCase().includes('printtopdf');
 
-// 인터넷등기소 원본 형식으로 식별되는 producer 표기. 실제 표기는 [확인 필요].
-const REGISTRY_ORIGINAL_PRODUCER = /(?:인터넷등기소|internetregistry|supremecourt|대법원|registryoffice|iregistry|전자민원)/i;
+const A4_WIDTH = 595.276;
+const A4_HEIGHT = 841.89;
+const ORIGINAL_INFO_FIELDS = ['Producer', 'Creator', 'Title', 'Author'];
 
-export function isRegistryOriginalProducer(producer) {
-  const text = compact(producer);
-  if (!text) return false;
-  return REGISTRY_ORIGINAL_PRODUCER.test(text);
+/**
+ * 인터넷등기소 원본 PDF 판별(P7 보완):
+ * ① Info 사전의 Producer·Creator·Title·Author 가 모두 없음
+ * ② PDF 버전 1.4
+ * ③ 첫 쪽 크기 A4(595.276×841.89pt)
+ */
+export function isOriginalRegistryPdf(model) {
+  if (!model || !Array.isArray(model.pages) || model.pages.length === 0) return false;
+  const info = model.info || {};
+  if (ORIGINAL_INFO_FIELDS.some((key) => String(info[key] || '').trim())) return false;
+  if (String(model.producer || '').trim()) return false;
+  if (String(model.pdfVersion || '') !== '1.4') return false;
+  const width = Number(model.pages[0].w);
+  const height = Number(model.pages[0].h);
+  return (
+    (Math.abs(width - A4_WIDTH) <= 1 && Math.abs(height - A4_HEIGHT) <= 1) ||
+    (Math.abs(width - A4_HEIGHT) <= 1 && Math.abs(height - A4_WIDTH) <= 1)
+  );
+}
+
+/** P1·P2에서 넘긴 회전·곡선 TODO를 처리하지 못한 PDF에 붙일 경고 코드. */
+export function pageFeatureWarnings(model) {
+  const pages = (model && model.pages) || [];
+  const codes = [];
+  if (pages.some((page) => Number(page.rotation || 0) % 360 !== 0)) codes.push('W25');
+  if (pages.some((page) => Boolean(page.curves))) codes.push('W26');
+  return codes;
 }
 
 export function isViewingCopy(model) {
@@ -317,13 +341,13 @@ async function processFile(entry, index, context) {
 
     // 래스터 재렌더 조건(P7 보완):
     // ① Print-To-PDF ② 벡터 말소선 0 + 말소등기 연결 1건 이상(W12 조건)
-    // ③ 인터넷등기소 원본 형식으로 식별되지 않는 producer
+    // ③ 인터넷등기소 원본 형식(빈 Info·PDF 1.4·A4)으로 식별되지 않음
     const vectorDoc = analyzeDoc(parsed, buildStrikeContext(model, {}));
     const vectorStrikes = strikeCounts(vectorDoc);
     const linkedCount = (vectorDoc.strike_audit || []).filter((row) => row[3]).length;
     const needsRaster =
       isPrintToPdf(model.producer) ||
-      !isRegistryOriginalProducer(model.producer) ||
+      !isOriginalRegistryPdf(model) ||
       (vectorStrikes.full + vectorStrikes.partial === 0 && linkedCount >= 1);
 
     let doc = vectorDoc;
@@ -336,6 +360,11 @@ async function processFile(entry, index, context) {
       }
     }
     doc.file = name;
+    for (const code of pageFeatureWarnings(model)) {
+      if (!doc.warnings.includes(code)) doc.warnings.push(code);
+    }
+    doc.warnings.sort();
+    if (doc.grade === 'OK' && doc.warnings.length) doc.grade = 'OK_WITH_WARNINGS';
     stats.strikes = strikeCounts(doc);
     stats.warnings = doc.warnings || [];
     stats.errors = doc.errors || [];
@@ -419,6 +448,7 @@ export async function runBatch(files, options = {}) {
     fileList: [],
     sheets: [],
     failed: [],
+    duplicates: [],
     stale: [],
     viewBadge: false,
     manualChanges: [],
@@ -441,16 +471,39 @@ export async function runBatch(files, options = {}) {
 
   const processed = [];
   let cancelled = false;
+  const seen = new Map();
+  const queue = [];
+  const duplicates = [];
   for (let index = 0; index < list.length; index += 1) {
+    const name = fileName(list[index], index);
+    const key = keyOf(name);
+    if (seen.has(key)) {
+      duplicates.push({
+        no: index + 1,
+        file: key,
+        firstNo: seen.get(key),
+        code: 'W27',
+        message: '중복 업로드',
+      });
+      continue;
+    }
+    seen.set(key, index + 1);
+    queue.push({ entry: list[index], index });
+  }
+
+  for (let q = 0; q < queue.length; q += 1) {
     if (options.signal && options.signal.aborted) {
       cancelled = true;
       break;
     }
-    const result = await processFile(list[index], index, context);
+    const { entry, index } = queue[q];
+    const result = await processFile(entry, index, context);
     processed.push(result);
     if (typeof options.onProgress === 'function') {
-      options.onProgress({ done: index + 1, total: list.length, no: result.record.no, file: result.record.file });
+      options.onProgress({ done: q + 1, total: queue.length, no: result.record.no, file: result.record.file });
     }
+    // 큰 파일 여러 개를 처리할 때 화면이 멈추지 않도록 매 파일 뒤 이벤트 루프에 양보한다.
+    if (q + 1 < queue.length) await new Promise((resolve) => setTimeout(resolve, 0));
     if (options.signal && options.signal.aborted) {
       cancelled = true;
       break;
@@ -508,6 +561,7 @@ export async function runBatch(files, options = {}) {
   report.cancelled = cancelled;
   report.incomplete = processed.some((item) => item.record.failed);
   report.manualChanges = changes;
+  report.duplicates = duplicates;
   report.bldreg = bldregInfo;
 
   for (const item of processed) {
