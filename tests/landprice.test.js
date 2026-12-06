@@ -253,6 +253,79 @@ test('writeWorkbook: 토지 행 G열에 공시지가(원/㎡)를 쓰고 G5 연�
   assert.equal(ws.getCell('G5').value, '공시 지가 (2025)');
 });
 
+test('writeWorkbook: G5 는 가장 많이 쓴 연도, 다른 연도 행은 비고에 기준연도를 남긴다', async () => {
+  const group = JSON.parse(JSON.stringify(groups[0]));
+  // 3번째 토지 행을 합성으로 추가해 2026 2건 · 2025 1건을 만든다.
+  group.land.push({ ...group.land[0], address: '가상도 시험시 연습면 연습리 12-9', marks: [], remark: '' });
+  group.land[0].landPrice = '1,234,567'; // 문자열·쉼표도 숫자로 저장
+  group.land[0].landPriceYear = 2026;
+  group.land[1].landPrice = 2000000;
+  group.land[1].landPriceYear = 2026;
+  group.land[2].landPrice = 3000000;
+  group.land[2].landPriceYear = 2025;
+
+  const buffer = await writeWorkbook(templateBuf, group, mapping);
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(buffer);
+  const ws = wb.getWorksheet('양식');
+
+  assert.equal(ws.getCell('G5').value, '공시 지가 (2026)');
+  assert.equal(ws.getCell('G7').value, 1234567);
+  assert.equal(typeof ws.getCell('G7').value, 'number');
+  assert.equal(ws.getCell('G8').value, 2000000);
+  assert.equal(ws.getCell('G9').value, 3000000);
+  // 대표 연도(2026)와 다른 2025년 행에만 기준연도를 붙인다.
+  assert.equal(ws.getCell('R7').value, '갑구 제한: 가압류 1');
+  assert.equal(ws.getCell('R8').value, null);
+  assert.match(String(ws.getCell('R9').value), /공시지가 2025년 기준/);
+});
+
+test('writeWorkbook: G열에는 숫자 또는 공란만 들어간다(문자열·빈 문자열 금지)', async () => {
+  const group = JSON.parse(JSON.stringify(groups[0]));
+  group.land[0].landPrice = '';
+  group.land[1].landPrice = '  ';
+  let buffer = await writeWorkbook(templateBuf, group, mapping);
+  let wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(buffer);
+  let ws = wb.getWorksheet('양식');
+  assert.equal(ws.getCell('G7').value, null);
+  assert.equal(ws.getCell('G8').value, null);
+
+  group.land[0].landPrice = 'abc';
+  group.land[1].landPrice = -1;
+  buffer = await writeWorkbook(templateBuf, group, mapping);
+  wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(buffer);
+  ws = wb.getWorksheet('양식');
+  assert.equal(ws.getCell('G7').value, null);
+  assert.equal(ws.getCell('G8').value, null);
+
+  group.land[0].landPrice = '7654321';
+  group.land[0].landPriceYear = 2026;
+  buffer = await writeWorkbook(templateBuf, group, mapping);
+  wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(buffer);
+  ws = wb.getWorksheet('양식');
+  assert.equal(ws.getCell('G7').value, 7654321);
+  assert.equal(typeof ws.getCell('G7').value, 'number');
+});
+
+test('writeWorkbook: 공시지가 조회가 꺼져 있으면 G5 원본 머리글을 유지한다', async () => {
+  const template = new ExcelJS.Workbook();
+  await template.xlsx.load(templateBuf);
+  const original = template.getWorksheet('양식').getCell('G5').value;
+
+  const group = JSON.parse(JSON.stringify(groups[0]));
+  for (const land of group.land) {
+    delete land.landPrice;
+    delete land.landPriceYear;
+  }
+  const buffer = await writeWorkbook(templateBuf, group, mapping);
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(buffer);
+  assert.equal(wb.getWorksheet('양식').getCell('G5').value, original);
+});
+
 test('writeWorkbook: 저장된 선택 셀을 A1로 고정한다(양식 원본은 J20)', async () => {
   const buffer = await writeWorkbook(templateBuf, groups[0], mapping);
   const zip = unzipSync(new Uint8Array(buffer));

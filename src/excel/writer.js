@@ -24,6 +24,22 @@ const EXCEL_CHAR_WIDTH_PT = 5.25;
 
 const cloneStyle = (style) => JSON.parse(JSON.stringify(style || {}));
 
+/** G열(공시지가 원/㎡)은 숫자 또는 공란만 허용한다. 문자열·쉼표·공백은 숫자로 바꾼다. */
+function landPriceNumber(value) {
+  if (value == null || value === '') return null;
+  if (typeof value === 'number') return Number.isFinite(value) && value > 0 ? value : null;
+  const text = String(value).trim();
+  if (!text) return null;
+  const price = Number(text.replace(/,/g, ''));
+  return Number.isFinite(price) && price > 0 ? price : null;
+}
+
+function appendRemarkNote(remark, note) {
+  const text = String(remark == null ? '' : remark);
+  if (!note || text.includes(note)) return text;
+  return [text, note].filter(Boolean).join('; ');
+}
+
 /**
  * 70% 인쇄에서 A4 가로 한 페이지에 들어가는지 추정한다.
  * 들어가지 않으면 `fitToPage`(너비 1페이지)를 켠다. Excel 실제 인쇄 결과는
@@ -252,32 +268,50 @@ export async function writeWorkbook(templateBuf, sheetGroup, mapping) {
     return cell;
   };
 
+  // G열 값과 연도를 먼저 정리한다. 머리글에는 실제로 가장 많이 쓴 조회 연도를 넣는다.
+  const landPriceRows = landRows.map((property) => {
+    const year = Number(property.landPriceYear);
+    return {
+      price: landPriceNumber(property.landPrice),
+      year: Number.isFinite(year) && year > 0 ? year : null,
+    };
+  });
+  const yearCounts = new Map();
+  for (const price of landPriceRows) {
+    if (price.price == null || price.year == null) continue;
+    yearCounts.set(price.year, (yearCounts.get(price.year) || 0) + 1);
+  }
+  let headerYear = null;
+  for (const [year, count] of yearCounts) {
+    const bestCount = headerYear == null ? -1 : yearCounts.get(headerYear);
+    // 동수면 더 최근 연도를 쓴다(결정적 tie-break).
+    if (count > bestCount || (count === bestCount && year > headerYear)) headerYear = year;
+  }
+
   landRows.forEach((property, index) => {
     const row = (mapping.blocks?.land?.firstRow ?? 7) + index;
     worksheet.getCell(`A${row}`).value = index + 1;
     worksheet.getCell(`B${row}`).value = property.address;
     worksheet.getCell(`C${row}`).value = property.category;
     worksheet.getCell(`E${row}`).value = property.area;
-    if (property.landPrice != null && property.landPrice !== '') {
-      const cell = worksheet.getCell(`G${row}`);
-      const price = Number(property.landPrice);
-      cell.value = Number.isNaN(price) ? property.landPrice : price;
-      cell.numFmt = THOUSAND_WON_FORMAT;
-    }
+    const price = landPriceRows[index];
+    const priceCell = worksheet.getCell(`G${row}`);
+    priceCell.value = price.price;
+    if (price.price != null) priceCell.numFmt = THOUSAND_WON_FORMAT;
     for (const mark of property.marks || []) worksheet.getCell(`${mortgageColumns[mark]}${row}`).value = 'O';
     setRowSum(row, property.marks);
     worksheet.getCell(`${ownerColumn}${row}`).value = property.owner;
-    if (property.remark) worksheet.getCell(`${remarkColumn}${row}`).value = property.remark;
+    let remark = property.remark;
+    if (price.price != null && headerYear != null && price.year != null && price.year !== headerYear) {
+      remark = appendRemarkNote(remark, `공시지가 ${price.year}년 기준`);
+    }
+    if (remark) worksheet.getCell(`${remarkColumn}${row}`).value = remark;
     const landUseCell = worksheet.getCell(`${landUseColumn}${row}`);
     landUseCell.style = cloneStyle(worksheet.getCell(`${remarkColumn}${row}`).style);
     landUseCell.value = property.landUse || null;
   });
-  const landPriceYears = landRows
-    .map((property) => Number(property.landPriceYear))
-    .filter((year) => Number.isFinite(year) && year > 0);
-  if (landPriceYears.length) {
-    worksheet.getCell('G5').value = `공시 지가 (${Math.max(...landPriceYears)})`;
-  }
+  // 공시지가 조회를 끄면(연도 없음) 원본 머리글을 그대로 둔다.
+  if (headerYear != null) worksheet.getCell('G5').value = `공시 지가 (${headerYear})`;
 
   let sequence = 0;
   buildingRows.forEach((property, index) => {
