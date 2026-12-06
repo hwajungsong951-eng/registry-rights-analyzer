@@ -122,6 +122,8 @@ async function main() {
       // npm run build 때만 .env.local 값을 상수로 치환한다. 없으면 빈 문자열.
       __BLDREG_KEY__: JSON.stringify(env.BLDREG_KEY || ''),
       __LANDPRICE_KEY__: JSON.stringify(env.LANDPRICE_KEY || ''),
+      // 용도지역도 같은 vworld 키를 쓴다. 별도 키가 있으면 LANDUSE_KEY 가 우선한다.
+      __LANDUSE_KEY__: JSON.stringify(env.LANDUSE_KEY || env.LANDPRICE_KEY || ''),
     },
     outfile: path.join(root, 'dist', 'bundle.js'),
     write: false,
@@ -175,7 +177,7 @@ async function main() {
   console.log(`  표준 글꼴: ${STANDARD_FONT_FILES.length}개, 원본 ${kb(fonts.raw)} → base64 ${kb(fonts.encoded)}`);
   console.log(`  오프라인 자산 합계: ${kb(assetsBytes)} (base64)`);
   console.log(
-    `  내장 키: 건축물대장 ${env.BLDREG_KEY ? '있음' : '없음'}, 공시지가 ${env.LANDPRICE_KEY ? '있음' : '없음'}`,
+    `  내장 키: 건축물대장 ${env.BLDREG_KEY ? '있음' : '없음'}, 공시지가/용도지역 ${env.LANDPRICE_KEY || env.LANDUSE_KEY ? '있음' : '없음'}`,
   );
   console.log(`  폴리필 적용 API: ${usedApis.join(', ')}`);
 }

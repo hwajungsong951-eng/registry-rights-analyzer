@@ -12,10 +12,12 @@ import { applyManualAssignments, groupFiles } from '../domain/grouping.js';
 import { AUTH_ERROR_MESSAGE, resolveBuildingYears } from '../api/bldreg.js';
 import { keyMode } from '../api/key.js';
 import { LAND_PRICE_ERROR_MESSAGE, resolveLandPrices } from '../api/landprice.js';
+import { LAND_USE_ERROR_MESSAGE, LAND_USE_NOTE, landUseKey, resolveLandUses } from '../api/landuse.js';
+import { MAX_PDF } from '../limits.js';
 import { validateTemplate } from '../excel/mapping.js';
 import { TemplateError, writeWorkbook } from '../excel/writer.js';
 import { buildDiagnostics } from '../ui/diag.js';
-import { failureReasons, templateErrorMessage } from '../ui/strings.js';
+import { failureReasons, pdfLimitExceeded, templateErrorMessage } from '../ui/strings.js';
 import { maskName, maskText, maskTitle } from '../ui/mask.js';
 
 const ENTRY_ZERO = { title: 0, gap: 0, eul: 0, lists: 0, summary1: 0, summary2: 0 };
@@ -332,7 +334,7 @@ async function processFile(entry, index, context, prepared = {}) {
     strikes: { ...STRIKE_ZERO },
   };
   try {
-    const bytes = prepared.bytes !== undefined ? prepared.bytes : await fileBytes(entry);
+    let bytes = prepared.bytes !== undefined ? prepared.bytes : await fileBytes(entry);
     const model = await context.readPdf(bytes, { name });
     if (!model || !Array.isArray(model.pages)) throw new Error('PageModel 이 없습니다.');
     model.file = name;
@@ -369,6 +371,8 @@ async function processFile(entry, index, context, prepared = {}) {
         doc = vectorDoc;
       }
     }
+    // PDF 바이트는 파싱·래스터가 끝난 뒤 바로 놓아준다(다음 파일과 동시에 들고 있지 않게).
+    bytes = null;
     doc.file = name;
     for (const code of pageFeatureWarnings(model)) {
       if (!doc.warnings.includes(code)) doc.warnings.push(code);
@@ -443,6 +447,9 @@ function assignmentChanges(baseSheets, assignments) {
 export async function runBatch(files, options = {}) {
   const started = Date.now();
   const list = Array.isArray(files) ? files : [];
+  if (list.length > MAX_PDF) {
+    throw new Error(pdfLimitExceeded(list.length));
+  }
   const mapping = options.mapping || defaultMapping;
   const runDate = options.runDate || defaultRunDate();
   const warnMonths = options.warnMonths == null ? 3 : options.warnMonths;
@@ -465,6 +472,8 @@ export async function runBatch(files, options = {}) {
     incomplete: false,
     bldreg: { enabled: false },
     landPrice: { enabled: false },
+    landUse: { enabled: false },
+    parcels: [],
     diagnostics: buildDiagnostics([], { runDate }),
     summary: emptySummary(),
   });
@@ -487,11 +496,14 @@ export async function runBatch(files, options = {}) {
   const keyCounts = new Map();
   const queue = [];
   const duplicates = [];
+  // 1단계: 파일을 하나씩 읽어 SHA-256 으로 중복만 판정하고 바이트는 보관하지 않는다.
+  // (최대 80개 PDF 의 ArrayBuffer 를 동시에 들고 있지 않게 한다.)
   for (let index = 0; index < list.length; index += 1) {
     const originalName = fileName(list[index], index);
-    const bytes = await fileBytes(list[index]);
+    let bytes = await fileBytes(list[index]);
     // P9 보완: 파일명이 아니라 내용 SHA-256 으로 중복을 판정한다.
     const digest = await fileDigest(bytes);
+    bytes = null;
     const dedupeKey = digest ? `sha256:${digest}` : `name:${keyOf(originalName)}`;
     if (seen.has(dedupeKey)) {
       duplicates.push({
@@ -523,27 +535,44 @@ export async function runBatch(files, options = {}) {
         : `${originalName}~${suffix}`;
     }
     usedKeys.add(key);
-    queue.push({ entry: list[index], index, name, bytes });
+    queue.push({ entry: list[index], index, name });
   }
 
-  for (let q = 0; q < queue.length; q += 1) {
-    if (options.signal && options.signal.aborted) {
-      cancelled = true;
-      break;
+  // 2단계: PDF 파싱은 최대 2개만 동시에. 각 파일은 처리 직후 바이트 참조를 버린다.
+  let next = 0;
+  let done = 0;
+  let stopped = false;
+  const worker = async () => {
+    while (!stopped) {
+      if (options.signal && options.signal.aborted) {
+        cancelled = true;
+        stopped = true;
+        break;
+      }
+      const position = next;
+      next += 1;
+      if (position >= queue.length) break;
+      const { entry, index, name } = queue[position];
+      let bytes = await fileBytes(entry);
+      const result = await processFile(entry, index, context, { name, bytes });
+      bytes = null;
+      // 취소가 들어오면 이미 시작한 파일의 결과도 리포트에 넣지 않는다.
+      if (options.signal && options.signal.aborted) {
+        cancelled = true;
+        stopped = true;
+        break;
+      }
+      processed.push(result);
+      done += 1;
+      if (typeof options.onProgress === 'function') {
+        options.onProgress({ done, total: queue.length, no: result.record.no, file: result.record.file });
+      }
+      // 큰 파일 여러 개를 처리할 때 화면이 멈추지 않도록 매 파일 뒤 이벤트 루프에 양보한다.
+      if (done < queue.length) await new Promise((resolve) => setTimeout(resolve, 0));
     }
-    const { entry, index, name, bytes } = queue[q];
-    const result = await processFile(entry, index, context, { name, bytes });
-    processed.push(result);
-    if (typeof options.onProgress === 'function') {
-      options.onProgress({ done: q + 1, total: queue.length, no: result.record.no, file: result.record.file });
-    }
-    // 큰 파일 여러 개를 처리할 때 화면이 멈추지 않도록 매 파일 뒤 이벤트 루프에 양보한다.
-    if (q + 1 < queue.length) await new Promise((resolve) => setTimeout(resolve, 0));
-    if (options.signal && options.signal.aborted) {
-      cancelled = true;
-      break;
-    }
-  }
+  };
+  await Promise.all([worker(), worker()]);
+  processed.sort((a, b) => a.record.no - b.record.no);
 
   const docs = processed.map((item) =>
     item.doc || { file: item.record.file, status: 'FAILED', code: (item.record.codes || ['E99'])[0] },
@@ -658,6 +687,64 @@ export async function runBatch(files, options = {}) {
     }
   }
 
+  // P10: 용도지역은 토지 행에만 붙인다. 비고(R)는 건드리지 않고 새 열에 쓴다.
+  let landUseInfo = { enabled: false };
+  const landUseMode = keyMode(options.landUse);
+  if (landUseMode !== 'off') {
+    const landRows = [];
+    for (const sheet of grouped.sheets) {
+      for (const row of sheet.land || []) {
+        landRows.push({ file: row.src, address: row.address });
+      }
+    }
+    try {
+      const resolution = await resolveLandUses(landRows, { ...options.landUse, runDate });
+      const results = resolution.results;
+      for (const sheet of grouped.sheets) {
+        for (const row of sheet.land || []) {
+          const info = results.get(landUseKey(row.src, row.address));
+          if (!info) continue;
+          row.landUse = info.text || LAND_USE_NOTE;
+          row.landUseErrorKind = info.errorKind || null;
+          row.landUseNote = info.note || null;
+        }
+      }
+      landUseInfo = {
+        enabled: true,
+        mode: resolution.mode || landUseMode,
+        considered: resolution.considered,
+        requests: resolution.requests,
+        called: resolution.called,
+        matched: resolution.matched,
+        failed: resolution.failed,
+        errors: resolution.errors || {},
+        basis: resolution.basis,
+        keyError: resolution.keyError
+          ? {
+              message: resolution.keyError.error || LAND_USE_ERROR_MESSAGE,
+              errorKind: resolution.keyError.errorKind || 'auth',
+            }
+          : null,
+      };
+    } catch {
+      for (const sheet of grouped.sheets) {
+        for (const row of sheet.land || []) row.landUse = LAND_USE_NOTE;
+      }
+      landUseInfo = {
+        enabled: true,
+        mode: landUseMode,
+        considered: landRows.length,
+        requests: 0,
+        called: 0,
+        matched: 0,
+        failed: landRows.length,
+        errors: { network: landRows.length },
+        basis: undefined,
+        keyError: { message: LAND_USE_ERROR_MESSAGE, errorKind: 'network' },
+      };
+    }
+  }
+
   const report = empty();
   report.cancelled = cancelled;
   report.incomplete = processed.some((item) => item.record.failed);
@@ -665,6 +752,7 @@ export async function runBatch(files, options = {}) {
   report.duplicates = duplicates;
   report.bldreg = bldregInfo;
   report.landPrice = landPriceInfo;
+  report.landUse = landUseInfo;
 
   for (const item of processed) {
     const key = keyOf(item.record.file);
@@ -681,6 +769,21 @@ export async function runBatch(files, options = {}) {
     };
   }
   report.fileList = processed.map((item) => report.files[keyOf(item.record.file)]);
+  report.parcels = [];
+  for (const sheet of grouped.sheets) {
+    for (const row of sheet.land || []) {
+      const file = report.files[keyOf(row.src)];
+      report.parcels.push({
+        no: file ? file.no : null,
+        file: keyOf(row.src),
+        address: row.address || '',
+        category: row.category || '',
+        landPrice: row.landPrice == null ? null : row.landPrice,
+        landPriceYear: row.landPriceYear == null ? null : row.landPriceYear,
+        landUse: row.landUse || '',
+      });
+    }
+  }
   report.failed = processed
     .filter((item) => item.record.failed)
     .map((item) => ({
@@ -735,6 +838,7 @@ export async function runBatch(files, options = {}) {
         incomplete: Boolean(report.incomplete),
         writeError,
         xlsxName,
+        printFit: buffer && buffer.printFit ? buffer.printFit : null,
       });
     }
   }

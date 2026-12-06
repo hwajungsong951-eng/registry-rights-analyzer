@@ -18,6 +18,38 @@ export class TemplateError extends Error {
 // 셀 서식으로 1000으로 나누어 표시한다(수식 값은 원 단위 그대로 유지).
 const THOUSAND_WON_FORMAT = '#,##0';
 const WON_TO_THOUSAND_FORMAT = '#,##0,';
+const LAND_USE_DEFAULT_WIDTH = 15;
+const A4_LANDSCAPE_WIDTH_PT = 841.89;
+const EXCEL_CHAR_WIDTH_PT = 5.25;
+
+const cloneStyle = (style) => JSON.parse(JSON.stringify(style || {}));
+
+/**
+ * 70% 인쇄에서 A4 가로 한 페이지에 들어가는지 추정한다.
+ * 들어가지 않으면 `fitToPage`(너비 1페이지)를 켠다. Excel 실제 인쇄 결과는
+ * 사람이 미리보기로 확인해야 하지만, 열 폭 합계로 명백한 초과를 잡는다.
+ */
+function computePrintFit(worksheet, lastCol) {
+  let widthChars = 0;
+  for (let col = 1; col <= lastCol; col += 1) {
+    const column = worksheet.getColumn(col);
+    if (!column.hidden) widthChars += Number(column.width) || 0;
+  }
+  const margins = worksheet.pageSetup?.margins || {};
+  const left = Number(margins.left ?? 0.1968503937);
+  const right = Number(margins.right ?? 0.1968503937);
+  const printablePt = Math.max(0, (A4_LANDSCAPE_WIDTH_PT / 72 - left - right) * 72);
+  const widthAt100 = Math.max(0.01, widthChars * EXCEL_CHAR_WIDTH_PT);
+  const requiredScale = (printablePt / widthAt100) * 100;
+  const scale = Number(worksheet.pageSetup?.scale) || 70;
+  return {
+    fitsAtScale: requiredScale + 0.5 >= scale,
+    scale,
+    requiredScale: Math.round(requiredScale * 10) / 10,
+    widthChars: Math.round(widthChars * 10) / 10,
+    printablePt: Math.round(printablePt * 10) / 10,
+  };
+}
 
 function clearInputs(worksheet, mapping) {
   const clearCell = (address) => {
@@ -163,6 +195,39 @@ export async function writeWorkbook(templateBuf, sheetGroup, mapping) {
   const sunColumn = colName(16 + addMortgages);
   const ownerColumn = colName(17 + addMortgages);
   const remarkColumn = colName(18 + addMortgages);
+  // P10: 용도지역은 비고(R) 바로 오른쪽. 열 삽입이 있으면 함께 이동한다.
+  const landUseColumn = colName(colToNumber(remarkColumn) + 1);
+  const landUseWidth = mapping.landUse?.width ?? LAND_USE_DEFAULT_WIDTH;
+  const landUseHeader = mapping.landUse?.header || '용도지역';
+
+  // 숨김 S열을 풀고 머리글 병합·서식을 비고 열에서 복사한다.
+  worksheet.getColumn(landUseColumn).hidden = false;
+  worksheet.getColumn(landUseColumn).width = landUseWidth;
+  const headerMerge = `${landUseColumn}${mapping.landUse?.headerMergeRows?.[0] ?? 5}:${landUseColumn}${mapping.landUse?.headerMergeRows?.[1] ?? 6}`;
+  for (const range of [...(worksheet.model.merges || [])]) {
+    if (range === headerMerge) worksheet.unMergeCells(range);
+  }
+  const headerRows = mapping.landUse?.headerMergeRows || [5, 6];
+  for (const row of headerRows) {
+    const source = worksheet.getCell(`${remarkColumn}${row}`);
+    const target = worksheet.getCell(`${landUseColumn}${row}`);
+    target.style = cloneStyle(source.style);
+    if (row !== headerRows[0]) target.value = null;
+  }
+  worksheet.getCell(`${landUseColumn}${headerRows[0]}`).value = landUseHeader;
+  worksheet.mergeCells(headerMerge);
+
+  // 제목 병합을 새 마지막 열까지 늘린다(A2:R2 → A2:S2, 열 삽입 시 그 이상).
+  const titleMerge = (worksheet.model.merges || []).find((range) => range.startsWith('A2:'));
+  if (titleMerge) {
+    const titleEnd = titleMerge.split(':')[1].replace(/\d+/g, '');
+    if (titleEnd !== landUseColumn) {
+      worksheet.unMergeCells(titleMerge);
+      worksheet.mergeCells(`A2:${landUseColumn}2`);
+    }
+  } else {
+    worksheet.mergeCells(`A2:${landUseColumn}2`);
+  }
 
   worksheet.getCell(mapping.single.title.cell).value = `${sheetGroup.title} 부동산 권리분석`;
   worksheet.getCell(mapping.single.asOf.cell).value = `(기준 :  ${sheetGroup.asof || ''})`;
@@ -203,6 +268,9 @@ export async function writeWorkbook(templateBuf, sheetGroup, mapping) {
     setRowSum(row, property.marks);
     worksheet.getCell(`${ownerColumn}${row}`).value = property.owner;
     if (property.remark) worksheet.getCell(`${remarkColumn}${row}`).value = property.remark;
+    const landUseCell = worksheet.getCell(`${landUseColumn}${row}`);
+    landUseCell.style = cloneStyle(worksheet.getCell(`${remarkColumn}${row}`).style);
+    landUseCell.value = property.landUse || null;
   });
   const landPriceYears = landRows
     .map((property) => Number(property.landPriceYear))
@@ -237,6 +305,19 @@ export async function writeWorkbook(templateBuf, sheetGroup, mapping) {
     worksheet.pageSetup.scale = Math.floor((70 * 262) / (262 + 13.3 * addMortgages));
   }
 
+  // 인쇄 영역도 용도지역 열까지 늘린다.
+  const lastRow = 48 + addLand + addBuilding;
+  worksheet.pageSetup.printArea = `A2:${landUseColumn}${lastRow}`;
+  const fit = computePrintFit(worksheet, colToNumber(landUseColumn));
+  worksheet.pageSetup.fitToWidth = 1;
+  if (fit.fitsAtScale) {
+    worksheet.pageSetup.fitToPage = false;
+  } else {
+    // 70%로 한 페이지에 들어가지 않으면 너비 1페이지 맞춤으로 전환한다.
+    worksheet.pageSetup.fitToPage = true;
+    worksheet.pageSetup.fitToHeight = 0;
+  }
+
   // 캐시 결과 없이 저장하고, 엑셀이 열 때 전체 재계산하게 한다.
   stripCache(worksheet);
   workbook.calcProperties.fullCalcOnLoad = true;
@@ -246,5 +327,14 @@ export async function writeWorkbook(templateBuf, sheetGroup, mapping) {
   const output = await workbook.xlsx.writeBuffer();
   // 브라우저에는 Node Buffer 가 없다. ExcelJS 는 Node 에서 Buffer, 브라우저에서
   // ArrayBuffer 를 돌려주므로 항상 일반 Uint8Array 로 맞춘다.
-  return new Uint8Array(output);
+  const buffer = new Uint8Array(output);
+  buffer.printFit = {
+    mode: fit.fitsAtScale ? 'scale' : 'fitToWidth',
+    scale: fit.scale,
+    requiredScale: fit.requiredScale,
+    widthChars: fit.widthChars,
+    printablePt: fit.printablePt,
+    lastColumn: landUseColumn,
+  };
+  return buffer;
 }

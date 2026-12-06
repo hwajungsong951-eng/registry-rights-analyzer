@@ -29,10 +29,16 @@ export async function renderPageRaster(page, options = {}) {
   const width = Math.ceil(viewport.width);
   const height = Math.ceil(viewport.height);
   const canvas = createCanvas(width, height);
-  const context = canvas.getContext('2d', { willReadFrequently: true });
-  await page.render({ canvasContext: context, viewport }).promise;
-  const imageData = context.getImageData(0, 0, width, height);
-  return { imageData, scale };
+  try {
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    await page.render({ canvasContext: context, viewport }).promise;
+    const imageData = context.getImageData(0, 0, width, height);
+    return { imageData, scale };
+  } finally {
+    // 큰 캔버스를 붙잡지 않도록 픽셀 버퍼를 즉시 비운다(픽셀은 imageData 로 복사됨).
+    canvas.width = 0;
+    canvas.height = 0;
+  }
 }
 
 /**

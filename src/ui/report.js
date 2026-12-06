@@ -129,6 +129,23 @@ export function renderReport(container, report, options = {}) {
       }),
     );
   }
+  if (report.landUse && report.landUse.enabled) {
+    container.append(el('span', { className: 'badge accent', textContent: strings.landUseBasis }));
+    container.append(el('div', { className: 'status', textContent: strings.landUseBasisNote }));
+  }
+  const fitToWidthSheets = (report.sheets || []).filter(
+    (sheet) => sheet.printFit && sheet.printFit.mode === 'fitToWidth',
+  );
+  if (fitToWidthSheets.length) {
+    container.append(
+      el('div', {
+        className: 'status',
+        textContent: strings.reportPrintFit(
+          fitToWidthSheets.map((sheet) => (masked ? maskTitle(sheet.title) : sheet.title)),
+        ),
+      }),
+    );
+  }
 
   // P7 보완: 실패한 PDF 목록과 코드를 표 맨 위에 따로 보여 준다.
   if (report.failed.length) {
@@ -146,6 +163,27 @@ export function renderReport(container, report, options = {}) {
   }
   if (report.landPrice && report.landPrice.keyError) {
     container.append(el('div', { className: 'report-error' }, [strings.landPriceError]));
+  }
+  if (report.landUse && report.landUse.keyError) {
+    const kind = report.landUse.keyError.errorKind;
+    const message =
+      kind === 'daily_limit'
+        ? strings.landUseDailyLimit
+        : kind === 'domain'
+          ? strings.landUseDomainError
+          : kind === 'auth'
+            ? strings.landUseKeyError
+            : strings.landUseError;
+    container.append(el('div', { className: 'report-error' }, [message]));
+  } else if (report.landUse && report.landUse.errors) {
+    const errors = report.landUse.errors;
+    if (errors.daily_limit) {
+      container.append(el('div', { className: 'report-error' }, [strings.landUseDailyLimit]));
+    } else if (errors.domain) {
+      container.append(el('div', { className: 'report-error' }, [strings.landUseDomainError]));
+    } else if (errors.network) {
+      container.append(el('div', { className: 'report-error' }, [strings.landUseError]));
+    }
   }
   if (report.duplicates && report.duplicates.length) {
     container.append(
@@ -211,6 +249,31 @@ export function renderReport(container, report, options = {}) {
           sheet.mortgageCount,
           sheet.rowCount,
           (sheet.warnings || []).join(', '),
+        ]),
+      ),
+    );
+  }
+
+  // P10: 토지 필지별 요약(용도지역 포함). 공시지가는 원/㎡.
+  if (report.parcels && report.parcels.length) {
+    container.append(section(strings.reportParcelsTitle));
+    container.append(
+      table(
+        [
+          strings.tableNo,
+          strings.tableAddress,
+          strings.tableCategory,
+          strings.tableLandPrice,
+          strings.tableLandUse,
+        ],
+        report.parcels.map((row) => [
+          row.no == null ? '-' : `PDF${String(row.no).padStart(3, '0')}`,
+          row.address || '-',
+          row.category || '-',
+          row.landPrice == null
+            ? '-'
+            : `${Number(row.landPrice).toLocaleString('ko-KR')}원/㎡`,
+          row.landUse || '-',
         ]),
       ),
     );

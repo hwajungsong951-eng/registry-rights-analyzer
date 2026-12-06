@@ -1,6 +1,7 @@
 // DOM 어댑터: 양식 선택 · PDF 여러 개 일괄 처리 · 리포트/다운로드 (P7)
 import templateBase64 from '../../template_blank.xlsx';
-import { strings } from './strings.js';
+import { pdfLimitExceeded, strings } from './strings.js';
+import { MAX_PDF } from '../limits.js';
 import { ensurePdfWorker } from '../pdf/adapter.js';
 import { pdfWorkerSource } from '../pdf/worker-source.js';
 import { offlineBinaryDataFactoryClass } from '../pdf/offline-assets.js';
@@ -67,6 +68,7 @@ export function initApp(doc = document) {
   const warnMonthsInput = doc.getElementById('warn-months');
   const coOwnerSelect = doc.getElementById('coowner-assign');
   const maskDefaultInput = doc.getElementById('mask-default');
+  const landUseEnabledInput = doc.getElementById('landuse-enabled');
   const startButton = doc.getElementById('batch-start');
   const cancelButton = doc.getElementById('batch-cancel');
   const batchStatus = doc.getElementById('batch-status');
@@ -87,10 +89,31 @@ export function initApp(doc = document) {
     bldregMode: bldregHasBuiltin ? 'builtin' : 'off',
     serviceKey: '',
     landPriceMode: landPriceHasBuiltin ? 'builtin' : 'off',
+    landUseEnabled: true,
     vworldKey: '',
     vworldDomain: 'localhost',
     warnMonths: 3,
     coOwnerAssign: 'set',
+  };
+
+  // PDF 첨부는 한 곳에서만 받는다. 80개를 넘기면 목록에 넣지 않고 고정 문구로 거절한다.
+  const setFiles = (files) => {
+    const list = [...(files || [])];
+    if (list.length > MAX_PDF) {
+      state.files = [];
+      if (pdfStatus) {
+        pdfStatus.classList.add('error');
+        pdfStatus.textContent = pdfLimitExceeded(list.length);
+      }
+      renderPdfList();
+      return;
+    }
+    state.files = list;
+    if (pdfStatus) {
+      pdfStatus.classList.remove('error');
+      pdfStatus.textContent = list.length ? `${list.length}개 PDF 선택됨` : strings.pdfIdle;
+    }
+    renderPdfList();
   };
 
   // 선택·드롭한 PDF 이름을 그대로 보여 준다. 여러 개일 때 무엇을 넣었는지 확인용.
@@ -185,6 +208,11 @@ export function initApp(doc = document) {
         landPrice = { mode: 'off' };
       }
     }
+    // 용도지역은 공시지가와 같은 vworld 키를 쓴다. 키가 꺼져 있으면 조회하지 않는다.
+    const landUse =
+      state.landUseEnabled && landPrice.mode !== 'off'
+        ? { mode: landPrice.mode, manualKey: state.vworldKey, domain: landPrice.domain }
+        : { mode: 'off' };
     state.controller = new AbortController();
     state.zipBlob = null;
     setRunning(true);
@@ -197,6 +225,7 @@ export function initApp(doc = document) {
         assignments: state.assignments,
         bldreg,
         landPrice,
+        landUse,
         warnMonths: state.warnMonths,
         coOwnerAssign: state.coOwnerAssign,
         BinaryDataFactory: offlineBinaryDataFactoryClass,
@@ -225,27 +254,10 @@ export function initApp(doc = document) {
 
   if (pdfInput) {
     pdfInput.addEventListener('change', () => {
-      state.files = [...(pdfInput.files || [])];
-      if (pdfStatus) {
-        pdfStatus.classList.remove('error');
-        pdfStatus.textContent = state.files.length
-          ? `${state.files.length}개 PDF 선택됨`
-          : strings.pdfIdle;
-      }
-      renderPdfList();
+      setFiles(pdfInput.files);
     });
   }
 
-  const setDroppedFiles = (files) => {
-    state.files = [...(files || [])];
-    if (pdfStatus) {
-      pdfStatus.classList.remove('error');
-      pdfStatus.textContent = state.files.length
-        ? `${state.files.length}개 PDF 선택됨`
-        : strings.pdfIdle;
-    }
-    renderPdfList();
-  };
   if (pdfDrop) {
     pdfDrop.addEventListener('dragover', (event) => {
       event.preventDefault();
@@ -255,7 +267,7 @@ export function initApp(doc = document) {
     pdfDrop.addEventListener('drop', (event) => {
       event.preventDefault();
       pdfDrop.classList.remove('over');
-      setDroppedFiles(event.dataTransfer && event.dataTransfer.files);
+      setFiles(event.dataTransfer && event.dataTransfer.files);
     });
   }
 
@@ -371,6 +383,12 @@ export function initApp(doc = document) {
     maskDefaultInput.addEventListener('change', () => {
       state.masked = Boolean(maskDefaultInput.checked);
       render();
+    });
+  }
+  if (landUseEnabledInput) {
+    state.landUseEnabled = Boolean(landUseEnabledInput.checked);
+    landUseEnabledInput.addEventListener('change', () => {
+      state.landUseEnabled = Boolean(landUseEnabledInput.checked);
     });
   }
 

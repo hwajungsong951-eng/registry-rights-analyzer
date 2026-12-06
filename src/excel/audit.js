@@ -175,7 +175,10 @@ export async function audit(outBuf, templateBuf, mapping, sheetGroup) {
   }
 
   const mergedCount = (worksheet.model.merges || []).length;
-  const expectedMergedCount = sheetGroup ? (mapping.template?.mergedCount ?? 31) + addMortgages : null;
+  const landUseMerge = mapping.landUse ? 1 : 0;
+  const expectedMergedCount = sheetGroup
+    ? (mapping.template?.mergedCount ?? 31) + addMortgages + landUseMerge
+    : null;
   const expectedFormulaCount = sheetGroup
     ? (mapping.formulas?.count ?? 81) + (16 + addBuilding) * 3 + addLand * 5
     : null;
@@ -185,18 +188,22 @@ export async function audit(outBuf, templateBuf, mapping, sheetGroup) {
   if (sheetGroup) {
     const insertAt = colNum(mapping.mortgageColumns?.overflow?.insertBeforeCol || 'O');
     const modelCol = colNum(mapping.mortgageColumns?.overflow?.modelCol || 'N');
+    const landUseOriginalCol = colNum(mapping.landUse?.originalColumn || 'S');
+    const landUseWidth = mapping.landUse?.width ?? 15;
     const templateCols = templateSheet.columnCount || 0;
     for (let col = 1; col <= templateCols; col += 1) {
       const expectedCol = col < insertAt ? col : col + addMortgages;
-      const want = templateSheet.getColumn(col).width;
+      const isLandUse = Boolean(mapping.landUse) && col === landUseOriginalCol;
+      const want = isLandUse ? landUseWidth : templateSheet.getColumn(col).width;
       const got = worksheet.getColumn(expectedCol).width;
       if (want != null && (got == null || Math.abs(got - want) > 0.1)) {
         columnWidthChecks.push({ column: colName(expectedCol), expected: want, actual: got });
       }
-      if (Boolean(templateSheet.getColumn(col).hidden) !== Boolean(worksheet.getColumn(expectedCol).hidden)) {
+      const expectedHidden = isLandUse ? false : Boolean(templateSheet.getColumn(col).hidden);
+      if (expectedHidden !== Boolean(worksheet.getColumn(expectedCol).hidden)) {
         columnWidthChecks.push({
           column: colName(expectedCol),
-          expectedHidden: Boolean(templateSheet.getColumn(col).hidden),
+          expectedHidden,
           actualHidden: Boolean(worksheet.getColumn(expectedCol).hidden),
         });
       }
@@ -247,6 +254,10 @@ export async function audit(outBuf, templateBuf, mapping, sheetGroup) {
     expectedFormulaCount,
     scale: worksheet.pageSetup.scale,
     expectedScale,
+    fitToPage: Boolean(worksheet.pageSetup.fitToPage),
+    fitToWidth: worksheet.pageSetup.fitToWidth,
+    printArea: worksheet.pageSetup.printArea,
+    landUseColumn: colName(19 + addMortgages),
     insert: { land: addLand, building: addBuilding, mortgageCols: addMortgages },
     sumChecks,
   };

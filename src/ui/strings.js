@@ -1,5 +1,7 @@
 // UI 문구는 이 파일에만 둔다 (AGENTS.md §1-7).
 import { TEMPLATE_STRUCTURE_MESSAGE } from '../excel/mapping.js';
+import { LAND_USE_BASIS } from '../api/landuse.js';
+import { MAX_PDF } from '../limits.js';
 
 export const strings = {
   appTitle: '등기부 권리분석',
@@ -42,6 +44,19 @@ export const strings = {
   landPriceBasis: (year) => `공시지가 ${year || '최신'} 기준`,
   landPriceError: '공시지가 조회 실패(vworld 키/네트워크) — G열은 공란으로 두고 계속합니다.',
 
+  // P10 토지 용도지역(vworld, 공시지가와 같은 키)
+  landUseSectionTitle: '토지 용도지역 (선택, 기본 켬)',
+  landUseEnable: '용도지역 조회 (토지 행, 기본 켬)',
+  landUseHint:
+    'vworld 키가 켜져 있을 때만 조회합니다. 국토계획법상 용도지역만 표시하고 그 밖의 용도지구·구역은 제외합니다.',
+  landUseBasis: '용도지역',
+  landUseError: '용도지역 조회 실패 — 해당 칸은 `확인 필요`로 두고 계속합니다.',
+  landUseDailyLimit: '용도지역 조회 일일 한도 초과 — 남은 토지는 `확인 필요`로 두었습니다.',
+  landUseDomainError:
+    '용도지역 조회 도메인/CORS 오류 — vworld에 등록한 도메인과 현재 접속 주소를 확인하세요.',
+  landUseKeyError: '용도지역 조회 인증키 오류 — vworld 키를 확인하세요.',
+  landUseBasisNote: LAND_USE_BASIS,
+
   // 인증키 모드(공통)
   apiModeOff: '사용 안 함',
   apiModeBuiltin: '내장 키 사용',
@@ -63,6 +78,7 @@ export const strings = {
   reportTitle: '처리 결과 리포트',
   reportFilesTitle: 'PDF별',
   reportSheetsTitle: '시트별',
+  reportParcelsTitle: '필지별 요약',
   reportTemplateWarning: '양식 경고',
   reportFailedTitle: '처리 실패',
   reportDuplicatesTitle: '중복 업로드',
@@ -73,6 +89,8 @@ export const strings = {
   reportMasking: '이름 마스킹',
   reportDownloadZip: 'ZIP 다운로드',
   reportDownloadDiag: '비식별 진단 JSON',
+  reportPrintFit: (sheets) =>
+    `인쇄: 70%로 A4 가로 한 페이지에 들어가지 않아 너비 1페이지 맞춤으로 전환했습니다 (${sheets.join(', ')}).`,
   reportZipHint:
     '압축을 푼 xlsx가 Excel 보호 보기로 열리면 상단의 [편집 사용]을 누르세요. ZIP 속성에서 [차단 해제]를 체크한 뒤 풀면 매번 뜨지 않습니다.',
   reportManualTitle: '수동 보정 (PDF를 다른 시트로 이동)',
@@ -93,7 +111,16 @@ export const strings = {
   tableRowCount: '행 수',
   tableWarnings: '경고',
   tableFile: 'PDF',
+  tableAddress: '소재지',
+  tableCategory: '지목',
+  tableLandPrice: '공시지가',
+  tableLandUse: '용도지역',
 };
+
+/** P10: 첨부 가능한 PDF 수를 넘겼을 때의 고정 문구. */
+export function pdfLimitExceeded(count) {
+  return `PDF는 최대 ${MAX_PDF}개까지 첨부할 수 있습니다(현재 ${count}개)`;
+}
 
 /** TemplateError(E07)를 화면/리포트용 문구로 바꾼다. */
 export function templateErrorMessage(error) {

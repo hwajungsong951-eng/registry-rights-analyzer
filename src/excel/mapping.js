@@ -118,6 +118,27 @@ export function validateTemplate(worksheet, mapping) {
     }
   }
 
+  // 용도지역 칸(원본 S)은 비어 있거나 `용도지역` 머리글이어야 한다.
+  // (P10 이전 양식은 숨김 빈 칸, 이후 양식은 머리글이 들어 있을 수 있다.)
+  const landUse = mapping.landUse;
+  if (landUse && landUse.headerCell) {
+    const headerCell = worksheet.getCell(landUse.headerCell);
+    const column = String(landUse.headerCell).replace(/\d+/g, '');
+    const mergeRows = Array.isArray(landUse.headerMergeRows) ? landUse.headerMergeRows : [5, 6];
+    const texts = mergeRows.map((row) => compact(cellText(worksheet.getCell(`${column}${row}`).value)));
+    const hasText = texts.some(Boolean);
+    const hasHeader = texts.some((text) => text.includes(compact(landUse.header || '용도지역')));
+    if (hasText && !hasHeader) {
+      problems.push({
+        code: 'E07',
+        kind: 'header',
+        cell: headerCell.master?.address || landUse.headerCell,
+        label: '용도지역',
+        message: `E07: 용도지역 칸(${landUse.headerCell})이 비어 있지 않거나 머리글과 다릅니다.`,
+      });
+    }
+  }
+
   const expected = [...(mapping.template?.mergedRanges || [])].sort();
   const actual = [...(worksheet.model.merges || [])].sort();
   if (expected.length && (expected.length !== actual.length || expected.some((range, i) => range !== actual[i]))) {

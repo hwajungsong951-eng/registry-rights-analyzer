@@ -79,6 +79,21 @@
    "48": 15.0
   }
  },
+ "landUse": {
+  "originalColumn": "S",
+  "header": "용도지역",
+  "headerCell": "S5",
+  "headerMergeRows": [
+   5,
+   6
+  ],
+  "width": 15,
+  "styleFrom": {
+   "header": "R5:R6",
+   "row": "R7"
+  },
+  "note": "비고 R열 바로 오른쪽(원본 S, 숨김). 열을 삽입하면 함께 이동한다. 토지 행만 값, 건물 행은 공란. 조회 실패는 `확인 필요`."
+ },
  "headerChecks": [
   {
    "cell": "B5",
@@ -304,9 +319,11 @@
    "G7:G16",
    "J7:J16",
    "M7:R16",
+   "S7:S16",
    "A18:E37",
    "I18:J37",
-   "M18:R37"
+   "M18:R37",
+   "S18:S37"
   ],
   "keepFormulaCells": true
  },

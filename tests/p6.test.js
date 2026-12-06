@@ -193,7 +193,9 @@ test('열 삽입 뒤에도 열 너비·숨김 열이 함께 이동한다', async
     assert.ok(Math.abs(actual - expected) < 0.1, `${message}: ${actual} != ${expected}`);
   };
 
-  assert.equal(ws.getColumn('V').hidden, true);
+  // 원본 숨김 S(용도지역)가 열 3개 삽입으로 V 로 이동하고, P10 에서 숨김을 푼다.
+  assert.equal(ws.getColumn('V').hidden, false);
+  near(ws.getColumn('V').width, mapping.landUse.width, 'V 열 너비');
   near(ws.getColumn('S').width, mapping.template.columnWidths.P, 'S 열 너비');
   near(ws.getColumn('T').width, mapping.template.columnWidths.Q, 'T 열 너비');
   near(ws.getColumn('U').width, mapping.template.columnWidths.R, 'U 열 너비');
