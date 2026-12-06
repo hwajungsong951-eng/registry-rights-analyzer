@@ -262,12 +262,12 @@ test('소재지 지번 여러 개와 동 표기를 분리한다', () => {
   assert.equal(etc.dongNm, '');
 });
 
-test('지번이 여러 개면 결과가 나오는 지번까지 순서대로 조회하고 비고를 남긴다', async () => {
-  const address = '경기도 수원시 영통구 영통동 269, 270, 271 제2동호';
+test('지번이 여러 개면 동·면적이 맞는 지번까지 순서대로 조회하고 비고를 남긴다', async () => {
+  const address = '경기도 수원시 영통구 영통동 269, 270, 271 가동';
   const doc = {
     file: 'M',
     type: '건물',
-    properties: [{ kind: 'building', address, floors: [['2층', 100]] }],
+    properties: [{ kind: 'building', address, floors: [['2층', 205.5]] }],
   };
   const calls = [];
   const resolved = await resolveBuildingYears([doc], {
@@ -320,6 +320,78 @@ test('같은 PDF 3동이 같은 지번 묶음을 쓰면 지번당 한 번만 조
   assert.equal(byAddress.get(`${base} 제1동`).year, '2019');
   assert.equal(byAddress.get(`${base} 제2동`).year, '2020');
   assert.equal(byAddress.get(`${base} 제3동`).year, '2021');
+});
+
+test('동·면적이 안 맞는 지번은 건너뛰고 다음 지번에서 동별로 고른다', async () => {
+  const base = '경기도 수원시 영통구 영통동';
+  const doc = {
+    file: 'SKIP',
+    type: '건물',
+    properties: [
+      { kind: 'building', address: `${base} 269, 270 제1동`, floors: [['1층', 100]] },
+      { kind: 'building', address: `${base} 269, 270 제2동`, floors: [['1층', 200]] },
+      { kind: 'building', address: `${base} 269, 270 제3동`, floors: [['1층', 300]] },
+    ],
+  };
+  const calls = [];
+  const resolved = await resolveBuildingYears([doc], {
+    serviceKey: 'K',
+    fetchImpl: async (url) => {
+      const bun = new URL(url).searchParams.get('bun');
+      calls.push(bun);
+      const item =
+        bun === '0269'
+          ? [{ dongNm: '창고동', mainAtchGbCdNm: '주건축물', totArea: '9999', useAprDay: '20100101' }]
+          : [
+              { dongNm: '1동', mainAtchGbCdNm: '주건축물', totArea: '100', useAprDay: '20190101' },
+              { dongNm: '2동', mainAtchGbCdNm: '주건축물', totArea: '200', useAprDay: '20200101' },
+              { dongNm: '3동', mainAtchGbCdNm: '주건축물', totArea: '300', useAprDay: '20210101' },
+            ];
+      return mockResponse({
+        response: { header: { resultCode: '00', resultMsg: 'NORMAL SERVICE.' }, body: { items: { item } } },
+      });
+    },
+  });
+  assert.equal(calls.length, 2, '지번당 한 번만 조회한다');
+  assert.deepEqual([...new Set(calls)].sort(), ['0269', '0270']);
+  const byAddress = new Map(resolved.targets.map((target) => [target.address, target.info]));
+  assert.equal(byAddress.get(`${base} 269, 270 제1동`).year, '2019');
+  assert.equal(byAddress.get(`${base} 269, 270 제2동`).year, '2020');
+  assert.equal(byAddress.get(`${base} 269, 270 제3동`).year, '2021');
+  for (const address of [`${base} 269, 270 제1동`, `${base} 269, 270 제2동`, `${base} 269, 270 제3동`]) {
+    assert.equal(byAddress.get(address).remark, '대장 지번 270');
+  }
+});
+
+test('모든 지번에 대장이 있어도 동·면적 일치가 없으면 전체 후보에서 고른다', async () => {
+  const base = '경기도 수원시 영통구 영통동';
+  const address = `${base} 269, 270 제9동`;
+  const doc = {
+    file: 'ALLFAIL',
+    type: '건물',
+    properties: [{ kind: 'building', address, floors: [['1층', 500]] }],
+  };
+  const resolved = await resolveBuildingYears([doc], {
+    serviceKey: 'K',
+    fetchImpl: async (url) => {
+      const bun = new URL(url).searchParams.get('bun');
+      const item =
+        bun === '0269'
+          ? [{ dongNm: '창고동', mainAtchGbCdNm: '주건축물', totArea: '9999', useAprDay: '20100101' }]
+          : [
+              { dongNm: '1동', mainAtchGbCdNm: '주건축물', totArea: '100', useAprDay: '20190101' },
+              { dongNm: '2동', mainAtchGbCdNm: '주건축물', totArea: '200', useAprDay: '20200101' },
+              { dongNm: '3동', mainAtchGbCdNm: '주건축물', totArea: '300', useAprDay: '20210101' },
+            ];
+      return mockResponse({
+        response: { header: { resultCode: '00', resultMsg: 'NORMAL SERVICE.' }, body: { items: { item } } },
+      });
+    },
+  });
+  const info = resolved.results.get('ALLFAIL');
+  assert.equal(info.year, '2010', '전체 후보 중 주건축물 연면적 최대');
+  assert.equal(info.remark, '동 특정 불가, 확인 필요');
+  assert.equal(info.queries.length, 2);
 });
 
 test('모든 지번이 결과 없음이면 시도한 지번을 모두 남긴다', async () => {

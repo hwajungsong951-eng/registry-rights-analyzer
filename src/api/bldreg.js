@@ -181,28 +181,48 @@ function isMainBuilding(item) {
   return safe(item && item.mainAtchGbCdNm).replace(/\s+/g, '').includes('주건축물');
 }
 
+function fallbackSelection(items) {
+  if (!items.length) return { item: null, remark: null, matched: 'fallback' };
+  const mains = items.filter(isMainBuilding);
+  const candidates = mains.length ? mains : items;
+  const selected = candidates.reduce((best, item) => (areaOf(item) > areaOf(best) ? item : best), candidates[0]);
+  return { item: selected, remark: '동 특정 불가, 확인 필요', matched: 'fallback' };
+}
+
 /**
- * 한 지번에 대장이 여러 건이면 (a) 동명칭, (b) 등기부 면적 ±1%, (c) 주건축물 최대
- * 순서로 고른다. (c)로 골랐으면 동을 특정하지 못한 것이므로 확인 비고를 남긴다.
+ * 한 지번의 대장 후보에서 (a) 동명칭, (b) 등기부 면적 ±1%, (c) 주건축물 최대
+ * 순서로 고른다. matched 는 dong/area/single/fallback 이며, fallback 이면
+ * 이 지번에서는 동·면적 일치를 못 찾았다는 뜻이다.
  */
 function selectBuildingItem(items, dongNm, registryArea) {
-  if (items.length === 1) return { item: items[0], remark: null };
+  if (!items.length) return { item: null, remark: null, matched: 'fallback' };
   const dong = normalizeDongKey(dongNm);
+  const area = Number(registryArea);
+  const hasArea = Number.isFinite(area) && area > 0;
+  const hasCriteria = Boolean(dong) || hasArea;
   const dongMatches = dong ? items.filter((item) => normalizeDongKey(item.dongNm) === dong) : [];
-  let pool = dongMatches.length ? dongMatches : items;
-  if (pool.length === 1) return { item: pool[0], remark: null };
+  const areaMatches = hasArea ? items.filter((item) => withinArea(item, area)) : [];
 
-  if (registryArea != null && Number(registryArea) > 0) {
-    const areaMatches = pool.filter((item) => withinArea(item, registryArea));
-    if (areaMatches.length === 1) return { item: areaMatches[0], remark: null };
-    if (areaMatches.length > 1) pool = areaMatches;
+  // 동·면적 단서가 전혀 없으면 1건은 그대로 쓰고, 여러 건이면 최대 1건을 고른다.
+  if (!hasCriteria) {
+    if (items.length === 1) return { item: items[0], remark: null, matched: 'single' };
+    return fallbackSelection(items);
   }
-  if (pool.length === 1) return { item: pool[0], remark: null };
 
-  const mains = pool.filter(isMainBuilding);
-  const candidates = mains.length ? mains : pool;
-  const selected = candidates.reduce((best, item) => (areaOf(item) > areaOf(best) ? item : best), candidates[0]);
-  return { item: selected, remark: '동 특정 불가, 확인 필요' };
+  if (dongMatches.length) {
+    if (dongMatches.length === 1) return { item: dongMatches[0], remark: null, matched: 'dong' };
+    const areaInDong = hasArea ? dongMatches.filter((item) => withinArea(item, area)) : [];
+    if (areaInDong.length === 1) return { item: areaInDong[0], remark: null, matched: 'dong' };
+    const pool = areaInDong.length > 1 ? areaInDong : dongMatches;
+    return { ...fallbackSelection(pool), matched: 'dong' };
+  }
+
+  if (areaMatches.length) {
+    if (areaMatches.length === 1) return { item: areaMatches[0], remark: null, matched: 'area' };
+    return { ...fallbackSelection(areaMatches), matched: 'area' };
+  }
+
+  return fallbackSelection(items);
 }
 
 /**
@@ -344,6 +364,7 @@ function applySelection(parsed, request) {
     yearMonth: yearMonth || null,
     note: year ? null : NOTE,
     remark: year ? selection.remark : null,
+    matchKind: selection.matched,
     reason: selected ? (year ? null : 'no_useAprDay') : 'no_dong_match',
   };
 }
@@ -620,12 +641,15 @@ export async function resolveBuildingYears(docs, options = {}) {
     return queryCache.get(key);
   };
 
-  // 첫 지번부터 조회하고, 결과가 없을 때만 다음 지번으로 넘어간다.
+  // 첫 지번부터 조회한다. 대장이 있어도 동·면적 일치가 없으면 다음 지번을 본다.
+  // 모든 지번을 본 뒤에도 일치가 없을 때만 전체 후보에서 주건축물 최대를 고른다.
   // 모든 지번이 비었을 때만 ① 부번 0000, ② 집합건물 총괄표제부를 한 번 더 본다.
   const resolveRequest = async (request) => {
     const originalQueries = request.parcels.map((parcel) => queryMeta(request, parcel));
     let lastParsed = null;
     let found = null;
+    let deferredItems = [];
+    let deferredParsed = null;
 
     for (let index = 0; index < request.parcels.length; index += 1) {
       const parcel = request.parcels[index];
@@ -641,10 +665,15 @@ export async function resolveBuildingYears(docs, options = {}) {
         };
       }
       lastParsed = parsed;
-      if (Array.isArray(parsed.items) && parsed.items.length > 0) {
+      if (!Array.isArray(parsed.items) || parsed.items.length === 0) continue;
+      // 동명칭이나 면적이 맞은 지번이면 여기서 확정한다.
+      if (parsed.matchKind && parsed.matchKind !== 'fallback') {
         found = { parsed, parcel, meta, index };
         break;
       }
+      // 이 지번의 대장은 동·면적이 맞지 않는다. 다음 지번을 더 본다.
+      deferredItems = deferredItems.concat(parsed.items);
+      deferredParsed = parsed;
     }
 
     if (found) {
@@ -656,6 +685,24 @@ export async function resolveBuildingYears(docs, options = {}) {
         queries: originalQueries.slice(0, found.index + 1),
         remark,
         fallback: null,
+      };
+    }
+
+    // 모든 지번에 대장은 있었지만 동·면적 일치가 하나도 없을 때만 전체 후보에서 고른다.
+    if (deferredItems.length) {
+      const merged = applySelection({ ...(deferredParsed || lastParsed || {}), items: deferredItems }, request);
+      const remark =
+        merged.matchKind === 'fallback'
+          ? merged.item
+            ? '동 특정 불가, 확인 필요'
+            : null
+          : merged.remark || null;
+      return {
+        ...merged,
+        query: originalQueries[0],
+        queries: originalQueries,
+        remark,
+        fallback: 'main',
       };
     }
 
