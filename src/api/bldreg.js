@@ -3,18 +3,26 @@
 // 네트워크 호출은 이 파일과 landprice.js 에만 둔다(check:offline).
 import { extractDongName, lookupBjd, parcelToApi } from './bjd.js';
 import { mapLimit } from './concurrency.js';
-import { encodeKeyParam, isAuthFailure, isQuotaFailure, selectKey } from './key.js';
+import {
+  encodeKeyParam,
+  isAuthFailure,
+  isDailyLimitFailure,
+  isPerSecondFailure,
+  selectKey,
+} from './key.js';
 
 export const BLDREG_BASE_URL = 'https://apis.data.go.kr/1613000/BldRgstHubService';
 export const BLDREG_OPERATION = 'getBrTitleInfo';
 export const AUTH_ERROR_MESSAGE = '건축물대장 조회 실패(네트워크/키)';
-export const QUOTA_ERROR_MESSAGE = '건축물대장 조회 한도 초과(일일/초당)';
+export const DAILY_LIMIT_ERROR_MESSAGE = '건축물대장 조회 일일 한도 초과';
+export const PER_SECOND_ERROR_MESSAGE = '건축물대장 조회 초당 한도 초과';
 export const BUILDING_YEAR_NOTE = '건축년도 확인 필요';
 export const BLDREG_CATEGORY_LABELS = {
   off: '키 없음(사용 안 함)',
   key_missing: '키 없음(사용 안 함)',
   auth: '키 오류',
   daily_limit: '일일 한도',
+  per_second: '초당 한도',
   no_result: '결과 없음',
   network: '네트워크·CORS',
   parse: '응답 파싱 실패',
@@ -32,7 +40,8 @@ const pad4 = (value) => String(value || '0').replace(/\D/g, '').padStart(4, '0')
 const safe = (value) => String(value == null ? '' : value);
 
 function errorKindOf(resultCode, resultMsg) {
-  if (isQuotaFailure(resultCode, resultMsg)) return 'quota';
+  if (isPerSecondFailure(resultCode, resultMsg)) return 'per_second';
+  if (isDailyLimitFailure(resultCode, resultMsg)) return 'daily_limit';
   if (isAuthFailure(resultCode, resultMsg)) return 'auth';
   return 'api';
 }
@@ -42,7 +51,8 @@ function categoryOf(parsed) {
   if (!parsed) return 'network';
   if (parsed.warning === 'W23') return 'address';
   if (parsed.authError || parsed.errorKind === 'auth') return 'auth';
-  if (parsed.errorKind === 'quota') return 'daily_limit';
+  if (parsed.errorKind === 'per_second') return 'per_second';
+  if (parsed.errorKind === 'daily_limit' || parsed.errorKind === 'quota') return 'daily_limit';
   if (parsed.errorKind === 'parse' || parsed.reason === 'parse') return 'parse';
   if (parsed.errorKind === 'network' || parsed.errorKind === 'http' || parsed.errorKind === 'api') {
     return 'network';
@@ -200,9 +210,21 @@ export function parseBrTitle(payload, options = {}) {
         note: NOTE,
         authError: kind === 'auth',
         errorKind: kind,
-        category: kind === 'quota' ? 'daily_limit' : kind === 'auth' ? 'auth' : 'network',
+        category:
+          kind === 'per_second'
+            ? 'per_second'
+            : kind === 'daily_limit'
+              ? 'daily_limit'
+              : kind === 'auth'
+                ? 'auth'
+                : 'network',
         reason: kind,
-        error: kind === 'quota' ? QUOTA_ERROR_MESSAGE : AUTH_ERROR_MESSAGE,
+        error:
+          kind === 'per_second'
+            ? PER_SECOND_ERROR_MESSAGE
+            : kind === 'daily_limit'
+              ? DAILY_LIMIT_ERROR_MESSAGE
+              : AUTH_ERROR_MESSAGE,
       };
     }
 
@@ -258,11 +280,13 @@ export function parseBrTitle(payload, options = {}) {
 
 /**
  * fetch 한 곳. 오류 메시지에 URL·키를 넣지 않는다.
+ * 23(초당 한도)은 1초 간격으로 최대 2번 더 시도하고, 22(일일 한도)는 재시도하지 않는다.
  * @param {object} params buildBrTitleUrl 파라미터
- * @param {{fetchImpl?:Function}} [options]
+ * @param {{fetchImpl?:Function, sleepImpl?:Function, retryDelayMs?:number}} [options]
  */
 export async function fetchBrTitle(params, options = {}) {
   const fetchImpl = options.fetchImpl || (typeof globalThis.fetch === 'function' ? globalThis.fetch : null);
+  const sleep = options.sleepImpl || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   const failure = (resultCode = '', resultMsg = '', errorKind = 'http') => ({
     ok: false,
     resultCode,
@@ -279,33 +303,45 @@ export async function fetchBrTitle(params, options = {}) {
   });
   if (!fetchImpl) return failure('', '', 'network');
   const url = buildBrTitleUrl(params);
-  try {
-    const response = await fetchImpl(url, { method: 'GET', headers: { Accept: 'application/json' } });
-    // HTTP 403 이어도 본문에 SERVICE_KEY/TRAFFIC 오류 코드가 들어 있다. 먼저 읽어서 분류한다.
-    const text =
-      response && typeof response.text === 'function'
-        ? await response.text()
-        : response && typeof response.json === 'function'
-          ? JSON.stringify(await response.json())
-          : String(response);
-    const parsed = parseBrTitle(text, { dongNm: params.dongNm });
-    if (response && response.ok === false) {
-      return parsed && parsed.ok === false
-        ? parsed
-        : failure(parsed && parsed.resultCode, parsed && parsed.resultMsg, 'http');
+  const requestOnce = async () => {
+    try {
+      const response = await fetchImpl(url, { method: 'GET', headers: { Accept: 'application/json' } });
+      // HTTP 403 이어도 본문에 SERVICE_KEY/TRAFFIC 오류 코드가 들어 있다. 먼저 읽어서 분류한다.
+      const text =
+        response && typeof response.text === 'function'
+          ? await response.text()
+          : response && typeof response.json === 'function'
+            ? JSON.stringify(await response.json())
+            : String(response);
+      const parsed = parseBrTitle(text, { dongNm: params.dongNm });
+      if (response && response.ok === false) {
+        return parsed && parsed.ok === false
+          ? parsed
+          : failure(parsed && parsed.resultCode, parsed && parsed.resultMsg, 'http');
+      }
+      return parsed;
+    } catch (error) {
+      return failure('', '', 'network');
     }
-    return parsed;
-  } catch (error) {
-    return failure('', '', 'network');
+  };
+
+  // 23(초당 한도)만 1초 간격으로 최대 2번 더 시도한다. 22(일일 한도)는 재시도하지 않는다.
+  let parsed = null;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    parsed = await requestOnce();
+    if (!parsed || parsed.errorKind !== 'per_second' || attempt === 2) return parsed;
+    await sleep(options.retryDelayMs == null ? 1000 : options.retryDelayMs);
   }
+  return parsed;
 }
 
 /**
  * 건물·집합건물 문서들의 건축년도를 조회한다. 코드 매칭 실패는 W23, API 실패는 비고만 남긴다.
- * 동시 호출은 최대 3건, 인증키 오류가 나면 남은 호출은 건너뛴다.
+ * 동시 호출은 최대 3건. 인증키 오류와 22(일일 한도)면 남은 호출을 건너뛴다.
+ * 23(초당 한도)은 해당 건만 1초 간격으로 3회 시도하고, 실패해도 다음 건은 계속한다.
  * @param {object[]} docs analyzeDoc 결과
  * @param {{mode?:string, manualKey?:string, serviceKey?:string, enabled?:boolean,
- *   fetchImpl?:Function, concurrency?:number}} [options]
+ *   fetchImpl?:Function, sleepImpl?:Function, retryDelayMs?:number, concurrency?:number}} [options]
  * @returns {Promise<{results:Map<string,object>, keyError:object|null, requests:number,
  *   called:number, mode:string}>}
  */
@@ -383,8 +419,17 @@ export async function resolveBuildingYears(docs, options = {}) {
   const { results: fetched, keyError } = await mapLimit(
     requests,
     Math.max(1, Math.min(3, options.concurrency || 3)),
-    (request) => fetchBrTitle({ ...request, serviceKey: selection.key }, { fetchImpl: options.fetchImpl }),
-    (result) => Boolean(result && (result.authError || result.errorKind === 'quota')),
+    (request) =>
+      fetchBrTitle(
+        { ...request, serviceKey: selection.key },
+        {
+          fetchImpl: options.fetchImpl,
+          sleepImpl: options.sleepImpl,
+          retryDelayMs: options.retryDelayMs,
+        },
+      ),
+    // 22(일일 한도)만 남은 호출을 멈춘다. 23(초당 한도)은 해당 건만 실패하고 계속한다.
+    (result) => Boolean(result && (result.authError || result.errorKind === 'daily_limit')),
   );
 
   requests.forEach((request, index) => {

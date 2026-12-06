@@ -128,7 +128,17 @@ export function renderReport(container, report, options = {}) {
     container.append(el('span', { className: 'badge accent', textContent: strings.bldregBasis }));
   }
   if (report.bldreg && report.bldreg.categories) {
-    const order = ['off', 'key_missing', 'auth', 'daily_limit', 'no_result', 'network', 'parse', 'address'];
+    const order = [
+      'off',
+      'key_missing',
+      'auth',
+      'daily_limit',
+      'per_second',
+      'no_result',
+      'network',
+      'parse',
+      'address',
+    ];
     for (const category of order) {
       const count = report.bldreg.categories[category];
       if (!count) continue;

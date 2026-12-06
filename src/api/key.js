@@ -38,16 +38,32 @@ export function isAuthFailure(resultCode, resultMsg) {
   );
 }
 
-/** 공공데이터포털 22·23(트래픽/초당 한도)인지 본다. 키 오류와 구분한다. */
-export function isQuotaFailure(resultCode, resultMsg) {
+/** data.go.kr 23(초당 요청 한도)인지 본다. 22(일일 한도)와 구분한다. */
+export function isPerSecondFailure(resultCode, resultMsg) {
   const code = String(resultCode == null ? '' : resultCode).trim();
-  if (code === '22' || code === '23') return true;
+  if (code === '23') return true;
   const text = `${code} ${String(resultMsg == null ? '' : resultMsg)}`
     .toUpperCase()
     .replace(/[^A-Z0-9가-힣]/g, '');
-  return /LIMITEDNUMBEROFSERVICEREQUESTS|LIMITNUMBEROFSERVICEREQUESTS|TRAFFIC|QUOTA|호출.{0,6}초과|트래픽/.test(
+  return /PER.{0,4}SECOND|초당/.test(text);
+}
+
+/** data.go.kr 22(일일 요청 한도)인지 본다. 23(초당 한도)은 제외한다. */
+export function isDailyLimitFailure(resultCode, resultMsg) {
+  const code = String(resultCode == null ? '' : resultCode).trim();
+  if (code === '22') return true;
+  if (isPerSecondFailure(resultCode, resultMsg)) return false;
+  const text = `${code} ${String(resultMsg == null ? '' : resultMsg)}`
+    .toUpperCase()
+    .replace(/[^A-Z0-9가-힣]/g, '');
+  return /LIMITEDNUMBEROFSERVICEREQUESTS|LIMITNUMBEROFSERVICEREQUESTS|DAILYLIMIT|QUOTA|일일.{0,4}한도|요청.{0,4}한도|트래픽/.test(
     text,
   );
+}
+
+/** 22·23(트래픽/초당 한도) 전체인지 본다. 키 오류와 구분한다. */
+export function isQuotaFailure(resultCode, resultMsg) {
+  return isDailyLimitFailure(resultCode, resultMsg) || isPerSecondFailure(resultCode, resultMsg);
 }
 
 /**

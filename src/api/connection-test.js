@@ -10,6 +10,7 @@ export const CONNECTION_TEST_ADDRESS = '서울특별시 종로구 청운동 1';
 
 function classifyText(value, auth = false) {
   const text = String(value == null ? '' : value).toUpperCase();
+  if (/PER.{0,4}SECOND|초당/.test(text)) return 'per_second';
   if (/LIMIT|QUOTA|TRAFFIC|한도|트래픽/.test(text)) return 'daily_limit';
   if (auth || /SERVICEKEY|INVALIDKEY|AUTH|KEY|인증키|등록되지/.test(text)) return 'auth';
   return 'network';
@@ -62,6 +63,8 @@ async function landPriceTest(options) {
     }
     if (info.reason === 'no_address' || info.reason === 'no_jibun') return { ok: false, category: 'address' };
     if (info.errorKind === 'quota') return { ok: false, category: 'daily_limit' };
+    if (info.errorKind === 'per_second') return { ok: false, category: 'per_second' };
+    if (info.errorKind === 'daily_limit') return { ok: false, category: 'daily_limit' };
     if (info.errorKind === 'parse') return { ok: false, category: 'parse' };
     if (info.errorKind === 'auth') return { ok: false, category: 'auth' };
     if (info.error) return { ok: false, category: classifyText(info.error) };

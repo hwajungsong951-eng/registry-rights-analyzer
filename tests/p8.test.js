@@ -259,7 +259,7 @@ test('건축물대장 오류를 원인별로 분류: HTTP 403 키 오류·일일
   const quota = parseBrTitle(quotaEnvelope);
   assert.equal(quota.ok, false);
   assert.equal(quota.authError, false);
-  assert.equal(quota.errorKind, 'quota');
+  assert.equal(quota.errorKind, 'daily_limit');
 
   const xmlAuth = parseBrTitle(
     '<OpenAPI_ServiceResponse><cmmMsgHeader>' +
@@ -331,6 +331,128 @@ test('건축물대장 오류를 원인별로 분류: HTTP 403 키 오류·일일
     fetchImpl: async () => httpResponse(200, '{not-json'),
   });
   assert.equal(parse.results.get('F1').category, 'parse');
+});
+
+test('23 초당 한도는 1초 뒤 재시도해 성공하고, 3회 연속이면 그 건만 초당 한도로 남긴다', async () => {
+  const perSecond = {
+    OpenAPI_ServiceResponse: {
+      cmmMsgHeader: {
+        errMsg: 'LIMITED_NUMBER_OF_SERVICE_REQUESTS_PER_SECOND_EXCEEDS_ERROR',
+        returnAuthMsg: '초당 요청 수 초과',
+        returnReasonCode: '23',
+      },
+    },
+  };
+  const docs = [1, 2].map((n) => ({
+    file: `F${n}`,
+    type: '건물',
+    properties: [{ kind: 'building', address: `경기도 수원시 영통구 영통동 ${n}` }],
+  }));
+
+  let calls = 0;
+  const delays = [];
+  const retried = await resolveBuildingYears([docs[0]], {
+    serviceKey: 'K',
+    sleepImpl: async (ms) => delays.push(ms),
+    fetchImpl: async () => {
+      calls += 1;
+      return calls === 1 ? httpResponse(403, perSecond) : mockResponse(fixture('title_single.json'));
+    },
+  });
+  assert.equal(calls, 2, '23 뒤 한 번 재시도해 성공');
+  assert.deepEqual(delays, [1000]);
+  assert.equal(retried.results.get('F1').year, '2026');
+  assert.equal(retried.keyError, null);
+
+  calls = 0;
+  const delays2 = [];
+  const exhausted = await resolveBuildingYears(docs, {
+    serviceKey: 'K',
+    concurrency: 1,
+    sleepImpl: async (ms) => delays2.push(ms),
+    fetchImpl: async (url) => {
+      calls += 1;
+      const bun = new URL(url).searchParams.get('bun');
+      return bun === '0001' ? httpResponse(403, perSecond) : mockResponse(fixture('title_single.json'));
+    },
+  });
+  assert.equal(calls, 4, '첫 문서 3회 시도 + 둘째 문서 1회');
+  assert.deepEqual(delays2, [1000, 1000]);
+  assert.equal(exhausted.results.get('F1').category, 'per_second');
+  assert.equal(exhausted.results.get('F1').year, null);
+  assert.equal(exhausted.results.get('F2').year, '2026');
+  assert.equal(exhausted.keyError, null, '23은 남은 호출을 멈추지 않는다');
+});
+
+test('22 일일 한도는 재시도하지 않고 남은 호출을 멈춘다', async () => {
+  const daily = {
+    OpenAPI_ServiceResponse: {
+      cmmMsgHeader: {
+        errMsg: 'LIMITED_NUMBER_OF_SERVICE_REQUESTS_EXCEEDS_ERROR',
+        returnAuthMsg: '일일 트래픽 초과',
+        returnReasonCode: '22',
+      },
+    },
+  };
+  let calls = 0;
+  const delays = [];
+  const docs = [1, 2, 3, 4, 5].map((n) => ({
+    file: `F${n}`,
+    type: '건물',
+    properties: [{ kind: 'building', address: `경기도 수원시 영통구 영통동 ${n}` }],
+  }));
+  const resolved = await resolveBuildingYears(docs, {
+    serviceKey: 'K',
+    concurrency: 1,
+    sleepImpl: async (ms) => delays.push(ms),
+    fetchImpl: async () => {
+      calls += 1;
+      return httpResponse(403, daily);
+    },
+  });
+  assert.equal(calls, 1, '22는 재시도도, 남은 호출도 하지 않는다');
+  assert.deepEqual(delays, []);
+  assert.equal(resolved.keyError.category, 'daily_limit');
+});
+
+test('23이 3회 연속 실패한 건만 리포트에 초당 한도로 남고 다음 건은 처리된다', async () => {
+  const perSecond = {
+    OpenAPI_ServiceResponse: {
+      cmmMsgHeader: {
+        errMsg: 'LIMITED_NUMBER_OF_SERVICE_REQUESTS_PER_SECOND_EXCEEDS_ERROR',
+        returnAuthMsg: '초당 요청 수 초과',
+        returnReasonCode: '23',
+      },
+    },
+  };
+  const result = await runBatch([buildingFile(1), buildingFile(2)], {
+    template: templateBuf,
+    mapping,
+    runDate: RUN_DATE,
+    readPdf: async (_bytes, meta) =>
+      buildingPageModel(
+        meta.name === '건물시험1.pdf'
+          ? '경기도 수원시 영통구 영통동 1 가동'
+          : '경기도 수원시 영통구 영통동 2 가동',
+      ),
+    bldreg: {
+      mode: 'manual',
+      manualKey: 'K',
+      concurrency: 1,
+      sleepImpl: async () => {},
+      fetchImpl: async (url) => {
+        const bun = new URL(url).searchParams.get('bun');
+        return bun === '0001'
+          ? httpResponse(403, perSecond)
+          : mockResponse(fixture('title_single.json'));
+      },
+    },
+  });
+  assert.equal(result.report.bldreg.categories.per_second, 1);
+  assert.equal(result.report.bldreg.matched, 1);
+  assert.equal(result.report.bldreg.keyError, null);
+  const zip = unzipSync(new Uint8Array(await result.zipBlob.arrayBuffer()));
+  assert.match(strFromU8(zip['오류_리포트.txt']), /초당 한도: 1건/);
 });
 
 test('모의 useAprDay 가 runBatch 를 거쳐 D열 연·월로 기록된다', async () => {
