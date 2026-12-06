@@ -256,7 +256,9 @@ export function buildResultCsv(report, names) {
       .map(
         (query) =>
           `sigunguCd=${query.sigunguCd} bjdongCd=${query.bjdongCd} ` +
-          `platGbCd=${query.platGbCd} bun=${query.bun} ji=${query.ji}`,
+          `platGbCd=${query.platGbCd} bun=${query.bun} ji=${query.ji} ` +
+          `totalCount=${query.totalCount == null ? 0 : query.totalCount} ` +
+          `received=${query.received == null ? 0 : query.received}`,
       )
       .join(' / ');
     rows.push([
@@ -310,11 +312,13 @@ function buildErrorReport(report) {
     lines.push('');
   }
   if (report.bldreg && report.bldreg.queries && report.bldreg.queries.length) {
-    lines.push('[건축물대장 조회값]');
+    lines.push('[건축물대장 결과 없음·매칭 실패 조회값]');
     for (const query of report.bldreg.queries) {
       lines.push(
         `- ${query.address} | sigunguCd=${query.sigunguCd} bjdongCd=${query.bjdongCd} ` +
-          `platGbCd=${query.platGbCd} bun=${query.bun} ji=${query.ji}`,
+          `platGbCd=${query.platGbCd} bun=${query.bun} ji=${query.ji} ` +
+          `totalCount=${query.totalCount == null ? 0 : query.totalCount} ` +
+          `received=${query.received == null ? 0 : query.received}`,
       );
     }
     lines.push('');
@@ -670,7 +674,7 @@ export async function runBatch(files, options = {}) {
         const file = keyOf(target.file);
         if (info.category) categories[info.category] = (categories[info.category] || 0) + 1;
         const attempts = info.queries && info.queries.length ? info.queries : info.query ? [info.query] : [];
-        if (info.category === 'no_result') {
+        if (info.category === 'no_result' || info.fallback === 'main') {
           for (const query of attempts) {
             const key = `${file}|${query.sigunguCd}|${query.bjdongCd}|${query.platGbCd}|${query.bun}|${query.ji}`;
             if (seenQueries.has(key)) continue;

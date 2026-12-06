@@ -101,9 +101,11 @@ function parseXml(payload) {
   // 정상 응답은 resultCode/resultMsg, HTTP 403 오류 봉투는 returnReasonCode/errMsg 를 쓴다.
   const resultCode = tagText(payload, 'resultCode') || tagText(payload, 'returnReasonCode');
   const resultMsg = tagText(payload, 'resultMsg') || tagText(payload, 'errMsg') || tagText(payload, 'returnAuthMsg');
+  const totalCount = Number(tagText(payload, 'totalCount')) || 0;
   const itemBlocks = [...payload.matchAll(/<item>([\s\S]*?)<\/item>/gi)].map((match) => match[1]);
   let items = itemBlocks.map((block) => ({
     dongNm: tagText(block, 'dongNm'),
+    mainAtchGbCd: tagText(block, 'mainAtchGbCd'),
     mainAtchGbCdNm: tagText(block, 'mainAtchGbCdNm'),
     mainPurpsCdNm: tagText(block, 'mainPurpsCdNm'),
     totArea: tagText(block, 'totArea'),
@@ -114,6 +116,7 @@ function parseXml(payload) {
     items = [
       {
         dongNm: tagText(payload, 'dongNm'),
+        mainAtchGbCd: tagText(payload, 'mainAtchGbCd'),
         mainAtchGbCdNm: tagText(payload, 'mainAtchGbCdNm'),
         mainPurpsCdNm: tagText(payload, 'mainPurpsCdNm'),
         totArea: tagText(payload, 'totArea'),
@@ -122,7 +125,7 @@ function parseXml(payload) {
       },
     ];
   }
-  return { resultCode, resultMsg, items };
+  return { resultCode, resultMsg, totalCount, items };
 }
 
 /**
@@ -147,8 +150,8 @@ export function buildBrTitleUrl(params = {}) {
     ['bun', pad4(params.bun), true],
     ['ji', pad4(params.ji), true],
     ['_type', 'json', true],
-    ['numOfRows', String(params.numOfRows || 10), true],
-    ['pageNo', String(params.pageNo || 1), true],
+    ['numOfRows', String(Number(params.numOfRows) > 0 ? Number(params.numOfRows) : 100), true],
+    ['pageNo', String(Number(params.pageNo) > 0 ? Number(params.pageNo) : 1), true],
   ];
   const query = entries
     .map(([key, value, encode]) => `${key}=${encode ? encodeURIComponent(value) : value}`)
@@ -177,14 +180,18 @@ function withinArea(item, area) {
   return Math.abs(areaOf(item) - target) <= target * 0.01;
 }
 
-function isMainBuilding(item) {
-  return safe(item && item.mainAtchGbCdNm).replace(/\s+/g, '').includes('주건축물');
+function isAttachedBuilding(item) {
+  const code = safe(item && item.mainAtchGbCd).replace(/\s+/g, '');
+  if (code) return code !== '0';
+  const name = safe(item && item.mainAtchGbCdNm).replace(/\s+/g, '');
+  return name.includes('부속');
 }
 
-function fallbackSelection(items) {
-  if (!items.length) return { item: null, remark: null, matched: 'fallback' };
-  const mains = items.filter(isMainBuilding);
-  const candidates = mains.length ? mains : items;
+function fallbackSelection(items, allowAttached = false) {
+  const eligible = allowAttached ? items : items.filter((item) => !isAttachedBuilding(item));
+  if (!eligible.length) return { item: null, remark: null, matched: 'fallback' };
+  const mains = eligible.filter((item) => !isAttachedBuilding(item));
+  const candidates = mains.length ? mains : eligible;
   const selected = candidates.reduce((best, item) => (areaOf(item) > areaOf(best) ? item : best), candidates[0]);
   return { item: selected, remark: '동 특정 불가, 확인 필요', matched: 'fallback' };
 }
@@ -193,6 +200,7 @@ function fallbackSelection(items) {
  * 한 지번의 대장 후보에서 (a) 동명칭, (b) 등기부 면적 ±1%, (c) 주건축물 최대
  * 순서로 고른다. matched 는 dong/area/single/fallback 이며, fallback 이면
  * 이 지번에서는 동·면적 일치를 못 찾았다는 뜻이다.
+ * 부속건축물(mainAtchGbCd≠0)은 동명칭이 정확히 일치할 때만 후보로 쓴다.
  */
 function selectBuildingItem(items, dongNm, registryArea) {
   if (!items.length) return { item: null, remark: null, matched: 'fallback' };
@@ -201,11 +209,16 @@ function selectBuildingItem(items, dongNm, registryArea) {
   const hasArea = Number.isFinite(area) && area > 0;
   const hasCriteria = Boolean(dong) || hasArea;
   const dongMatches = dong ? items.filter((item) => normalizeDongKey(item.dongNm) === dong) : [];
-  const areaMatches = hasArea ? items.filter((item) => withinArea(item, area)) : [];
+  // 동명칭이 맞지 않는 부속건축물은 면적만으로 고르지 않는다.
+  const areaMatches = hasArea
+    ? items.filter((item) => !isAttachedBuilding(item) && withinArea(item, area))
+    : [];
 
-  // 동·면적 단서가 전혀 없으면 1건은 그대로 쓰고, 여러 건이면 최대 1건을 고른다.
+  // 동·면적 단서가 전혀 없으면 주건축물 1건만 그대로 쓴다.
   if (!hasCriteria) {
-    if (items.length === 1) return { item: items[0], remark: null, matched: 'single' };
+    if (items.length === 1 && !isAttachedBuilding(items[0])) {
+      return { item: items[0], remark: null, matched: 'single' };
+    }
     return fallbackSelection(items);
   }
 
@@ -214,7 +227,7 @@ function selectBuildingItem(items, dongNm, registryArea) {
     const areaInDong = hasArea ? dongMatches.filter((item) => withinArea(item, area)) : [];
     if (areaInDong.length === 1) return { item: areaInDong[0], remark: null, matched: 'dong' };
     const pool = areaInDong.length > 1 ? areaInDong : dongMatches;
-    return { ...fallbackSelection(pool), matched: 'dong' };
+    return { ...fallbackSelection(pool, true), matched: 'dong' };
   }
 
   if (areaMatches.length) {
@@ -237,6 +250,7 @@ export function parseBrTitle(payload, options = {}) {
     let resultCode = '00';
     let resultMsg = '';
     let items = [];
+    let totalCount = 0;
     let parsed = payload;
 
     if (typeof payload === 'string') {
@@ -244,6 +258,7 @@ export function parseBrTitle(payload, options = {}) {
         const xml = parseXml(payload);
         resultCode = xml.resultCode || '00';
         resultMsg = xml.resultMsg || '';
+        totalCount = xml.totalCount || 0;
         items = xml.items;
       } else {
         parsed = JSON.parse(payload);
@@ -252,6 +267,7 @@ export function parseBrTitle(payload, options = {}) {
 
     if (Array.isArray(parsed)) {
       items = asArray(parsed);
+      totalCount = totalCount || items.length;
     } else if (parsed && typeof parsed === 'object') {
       // data.go.kr 는 키 오류·트래픽 초과를 HTTP 403 + OpenAPI_ServiceResponse 로도 준다.
       const openApi = parsed.OpenAPI_ServiceResponse;
@@ -265,9 +281,11 @@ export function parseBrTitle(payload, options = {}) {
         const body = response.body || {};
         resultCode = safe(header.resultCode == null ? '00' : header.resultCode);
         resultMsg = safe(header.resultMsg);
+        totalCount = Number(body.totalCount) || 0;
         const rawItems =
           body.items && typeof body.items === 'object' && 'item' in body.items ? body.items.item : body.items;
         if (rawItems !== undefined) items = asArray(rawItems);
+        if (!totalCount) totalCount = items.length;
       }
     }
 
@@ -278,6 +296,7 @@ export function parseBrTitle(payload, options = {}) {
         ok: false,
         resultCode,
         resultMsg,
+        totalCount,
         items: [],
         item: null,
         year: null,
@@ -319,6 +338,7 @@ export function parseBrTitle(payload, options = {}) {
       ok: true,
       resultCode,
       resultMsg,
+      totalCount,
       items,
       item: selected,
       year: year || null,
@@ -335,6 +355,7 @@ export function parseBrTitle(payload, options = {}) {
       ok: false,
       resultCode: '',
       resultMsg: '',
+      totalCount: 0,
       items: [],
       item: null,
       year: null,
@@ -399,6 +420,7 @@ export async function fetchBrTitle(params, options = {}) {
     ok: false,
     resultCode,
     resultMsg,
+    totalCount: 0,
     items: [],
     item: null,
     year: null,
@@ -411,8 +433,11 @@ export async function fetchBrTitle(params, options = {}) {
     error: AUTH_ERROR_MESSAGE,
   });
   if (!fetchImpl) return failure('', '', 'network');
-  const url = buildBrTitleUrl(params);
-  const requestOnce = async () => {
+
+  const pageSize = Number(params.numOfRows) > 0 ? Number(params.numOfRows) : 100;
+  const maxPages = 10;
+  const requestOnce = async (pageNo) => {
+    const url = buildBrTitleUrl({ ...params, numOfRows: pageSize, pageNo });
     try {
       const response = await fetchImpl(url, { method: 'GET', headers: { Accept: 'application/json' } });
       // HTTP 403 이어도 본문에 SERVICE_KEY/TRAFFIC 오류 코드가 들어 있다. 먼저 읽어서 분류한다.
@@ -435,23 +460,51 @@ export async function fetchBrTitle(params, options = {}) {
   };
 
   // 23(초당 한도)만 1초 간격으로 최대 2번 더 시도한다. 22(일일 한도)는 재시도하지 않는다.
-  const withPerSecondRetry = async () => {
+  const withPerSecondRetry = async (pageNo) => {
     let parsed = null;
     for (let attempt = 0; attempt < 3; attempt += 1) {
-      parsed = await requestOnce();
+      parsed = await requestOnce(pageNo);
       if (!parsed || parsed.errorKind !== 'per_second' || attempt === 2) return parsed;
       await sleep(options.retryDelayMs == null ? 1000 : options.retryDelayMs);
     }
     return parsed;
   };
 
-  let parsed = await withPerSecondRetry();
-  // 네트워크·CORS·HTTP 실패는 2초 뒤 1번만 더 시도한다.
-  if (parsed && (parsed.errorKind === 'network' || parsed.errorKind === 'http')) {
-    await sleep(options.networkRetryDelayMs == null ? 2000 : options.networkRetryDelayMs);
-    parsed = await withPerSecondRetry();
+  const requestPage = async (pageNo) => {
+    let parsed = await withPerSecondRetry(pageNo);
+    // 네트워크·CORS·HTTP 실패는 2초 뒤 1번만 더 시도한다.
+    if (parsed && (parsed.errorKind === 'network' || parsed.errorKind === 'http')) {
+      await sleep(options.networkRetryDelayMs == null ? 2000 : options.networkRetryDelayMs);
+      parsed = await withPerSecondRetry(pageNo);
+    }
+    return parsed;
+  };
+
+  const first = await requestPage(1);
+  if (!first || first.ok === false) return first;
+
+  const items = [...(first.items || [])];
+  let totalCount = Number(first.totalCount) || items.length;
+  let page = 1;
+  while (items.length < totalCount && page < maxPages) {
+    page += 1;
+    const next = await requestPage(page);
+    if (!next || next.ok === false) {
+      // 뒤 페이지가 실패해도 이미 받은 후보는 버리지 않는다.
+      const partial = { ...first, items, totalCount, received: items.length, pages: page - 1 };
+      partial.paginationError = (next && next.errorKind) || 'http';
+      return applySelection(partial, { dongNm: params.dongNm, registryArea: params.registryArea });
+    }
+    const nextItems = next.items || [];
+    if (!nextItems.length) break;
+    items.push(...nextItems);
+    totalCount = Math.max(totalCount, Number(next.totalCount) || 0, items.length);
   }
-  return parsed;
+
+  return applySelection(
+    { ...first, items, totalCount, received: items.length, pages: page },
+    { dongNm: params.dongNm, registryArea: params.registryArea },
+  );
 }
 
 /**
@@ -655,6 +708,10 @@ export async function resolveBuildingYears(docs, options = {}) {
       const parcel = request.parcels[index];
       const meta = originalQueries[index];
       const parsed = applySelection(await queryParcel(request, parcel), request);
+      if (parsed) {
+        meta.totalCount = Number(parsed.totalCount) || 0;
+        meta.received = Array.isArray(parsed.items) ? parsed.items.length : 0;
+      }
       if (!parsed || parsed.ok === false) {
         return {
           ...(parsed || {}),

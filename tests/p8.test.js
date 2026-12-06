@@ -394,6 +394,162 @@ test('모든 지번에 대장이 있어도 동·면적 일치가 없으면 전�
   assert.equal(info.queries.length, 2);
 });
 
+test('totalCount 4를 4페이지로 나눠 받아도 1·2·3동을 모두 매칭한다', async () => {
+  const base = '경기도 수원시 영통구 영통동';
+  const doc = {
+    file: 'PAGED',
+    type: '건물',
+    properties: [
+      { kind: 'building', address: `${base} 1 제1동`, floors: [['1층', 1174.5], ['2층', 92], ['3층', 92]] },
+      { kind: 'building', address: `${base} 1 제2동`, floors: [['1층', 200]] },
+      { kind: 'building', address: `${base} 1 제3동`, floors: [['1층', 300]] },
+    ],
+  };
+  const items = [
+    { dongNm: '1동', mainAtchGbCd: '0', mainAtchGbCdNm: '주건축물', totArea: '1358.5', useAprDay: '20150701' },
+    { dongNm: '2동', mainAtchGbCd: '0', mainAtchGbCdNm: '주건축물', totArea: '200', useAprDay: '20150701' },
+    { dongNm: '3동', mainAtchGbCd: '0', mainAtchGbCdNm: '주건축물', totArea: '300', useAprDay: '20150701' },
+    { dongNm: '4동', mainAtchGbCd: '0', mainAtchGbCdNm: '주건축물', totArea: '400', useAprDay: '20150701' },
+  ];
+  const pages = [];
+  const resolved = await resolveBuildingYears([doc], {
+    serviceKey: 'K',
+    fetchImpl: async (url) => {
+      const parsed = new URL(url);
+      const pageNo = Number(parsed.searchParams.get('pageNo'));
+      assert.equal(parsed.searchParams.get('numOfRows'), '100');
+      pages.push(pageNo);
+      return mockResponse({
+        response: {
+          header: { resultCode: '00', resultMsg: 'NORMAL SERVICE.' },
+          body: { items: { item: items[pageNo - 1] }, totalCount: 4, pageNo, numOfRows: 100 },
+        },
+      });
+    },
+  });
+  assert.deepEqual(pages, [1, 2, 3, 4]);
+  const byAddress = new Map(resolved.targets.map((target) => [target.address, target.info]));
+  for (const dong of ['1동', '2동', '3동']) {
+    const info = byAddress.get(`${base} 1 제${dong}`);
+    assert.equal(info.yearMonth, '2015.07', `${dong} D열 연·월`);
+    assert.equal(info.query.totalCount, 4);
+    assert.equal(info.query.received, 4);
+  }
+
+  // 세 동의 연·월이 각 건물 행 D열에 그대로 기록되는지 확인한다.
+  const groups = JSON.parse(fs.readFileSync(path.join(root, 'fixtures', 'groups', 'expected_groups.json'), 'utf8'));
+  const group = JSON.parse(JSON.stringify(groups[1]));
+  group.building.forEach((row, index) => {
+    row.builtYearMonth = byAddress.get(`${base} 1 제${['1동', '2동', '3동'][index]}`).yearMonth;
+  });
+  const buffer = await writeWorkbook(templateBuf, group, mapping);
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(buffer);
+  for (const cell of ['D18', 'D19', 'D20']) {
+    assert.equal(wb.getWorksheet('양식').getCell(cell).value, '2015.07', cell);
+  }
+});
+
+test('numOfRows=100으로 4건을 한 번에 받아도 1·2·3동 매칭 결과가 같다', async () => {
+  const base = '경기도 수원시 영통구 영통동';
+  const doc = {
+    file: 'ONEPAGE',
+    type: '건물',
+    properties: [
+      { kind: 'building', address: `${base} 1 제1동`, floors: [['1층', 1358.5]] },
+      { kind: 'building', address: `${base} 1 제2동`, floors: [['1층', 200]] },
+      { kind: 'building', address: `${base} 1 제3동`, floors: [['1층', 300]] },
+    ],
+  };
+  const items = [
+    { dongNm: '1동', mainAtchGbCd: '0', mainAtchGbCdNm: '주건축물', totArea: '1358.5', useAprDay: '20150701' },
+    { dongNm: '2동', mainAtchGbCd: '0', mainAtchGbCdNm: '주건축물', totArea: '200', useAprDay: '20150701' },
+    { dongNm: '3동', mainAtchGbCd: '0', mainAtchGbCdNm: '주건축물', totArea: '300', useAprDay: '20150701' },
+    { dongNm: '4동', mainAtchGbCd: '0', mainAtchGbCdNm: '주건축물', totArea: '400', useAprDay: '20150701' },
+  ];
+  let calls = 0;
+  const resolved = await resolveBuildingYears([doc], {
+    serviceKey: 'K',
+    fetchImpl: async (url) => {
+      calls += 1;
+      const parsed = new URL(url);
+      assert.equal(parsed.searchParams.get('numOfRows'), '100');
+      assert.equal(parsed.searchParams.get('pageNo'), '1');
+      return mockResponse({
+        response: {
+          header: { resultCode: '00', resultMsg: 'NORMAL SERVICE.' },
+          body: { items: { item: items }, totalCount: 4, pageNo: 1, numOfRows: 100 },
+        },
+      });
+    },
+  });
+  assert.equal(calls, 1);
+  const byAddress = new Map(resolved.targets.map((target) => [target.address, target.info]));
+  for (const dong of ['1동', '2동', '3동']) {
+    assert.equal(byAddress.get(`${base} 1 제${dong}`).yearMonth, '2015.07');
+  }
+});
+
+test('등기부 한 동의 층별 면적 합 1358.5로 totArea를 매칭한다', async () => {
+  const base = '경기도 수원시 영통구 영통동';
+  const doc = {
+    file: 'AREA',
+    type: '건물',
+    properties: [{ kind: 'building', address: `${base} 1`, floors: [['1층', 1174.5], ['2층', 92], ['3층', 92]] }],
+  };
+  const resolved = await resolveBuildingYears([doc], {
+    serviceKey: 'K',
+    fetchImpl: async () =>
+      mockResponse({
+        response: {
+          header: { resultCode: '00', resultMsg: 'NORMAL SERVICE.' },
+          body: {
+            items: {
+              item: [
+                { dongNm: '1동', mainAtchGbCd: '0', totArea: '1358.5', useAprDay: '20150701' },
+                { dongNm: '2동', mainAtchGbCd: '0', totArea: '2000', useAprDay: '20200101' },
+              ],
+            },
+            totalCount: 2,
+          },
+        },
+      }),
+  });
+  const info = resolved.results.get('AREA');
+  assert.equal(info.yearMonth, '2015.07');
+  assert.equal(info.remark, null, '면적이 맞으면 주건축물 폴백 비고를 붙이지 않는다');
+});
+
+test('부속건축물은 동명칭이 맞을 때만 쓰고, 면적만으로는 고르지 않는다', async () => {
+  const base = '경기도 수원시 영통구 영통동';
+  const doc = {
+    file: 'ATTACH',
+    type: '건물',
+    properties: [{ kind: 'building', address: `${base} 1`, floors: [['1층', 1358.5]] }],
+  };
+  const resolved = await resolveBuildingYears([doc], {
+    serviceKey: 'K',
+    fetchImpl: async () =>
+      mockResponse({
+        response: {
+          header: { resultCode: '00', resultMsg: 'NORMAL SERVICE.' },
+          body: {
+            items: {
+              item: [
+                { dongNm: '창고동', mainAtchGbCd: '0', totArea: '1000', useAprDay: '20190101' },
+                { dongNm: '창고동', mainAtchGbCd: '1', totArea: '1358.5', useAprDay: '20150101' },
+              ],
+            },
+            totalCount: 2,
+          },
+        },
+      }),
+  });
+  const info = resolved.results.get('ATTACH');
+  assert.equal(info.year, '2019', '면적이 맞아도 부속건축물은 고르지 않는다');
+  assert.equal(info.remark, '동 특정 불가, 확인 필요');
+});
+
 test('모든 지번이 결과 없음이면 시도한 지번을 모두 남긴다', async () => {
   const address = '경기도 수원시 영통구 영통동 269, 270, 271 제2동호';
   const doc = {
@@ -474,6 +630,8 @@ test('요청 URL: 5+5 코드·산/부번 0패딩·_type=json, 인증키는 % 포
   assert.match(url, /bun=0012/);
   assert.match(url, /ji=0003/);
   assert.match(url, /_type=json/);
+  assert.match(url, /numOfRows=100/);
+  assert.match(url, /pageNo=1/);
   assert.match(url, /serviceKey=a%2Bb%26c/);
   assert.ok(!url.includes('a+b&c'), '키 원문이 URL 에 그대로 남으면 안 된다.');
 
@@ -782,11 +940,14 @@ test('결과 없음 리포트에 키·URL 없이 실제 조회값과 원래 소�
       bun: '0012',
       ji: '0003',
       address: '경기도 수원시 영통구 영통동 12-3 가동',
+      totalCount: 0,
+      received: 0,
     },
   ]);
   const zip = unzipSync(new Uint8Array(await result.zipBlob.arrayBuffer()));
   const text = strFromU8(zip['오류_리포트.txt']);
   assert.match(text, /sigunguCd=41117 bjdongCd=10500 platGbCd=0 bun=0012 ji=0003/);
+  assert.match(text, /totalCount=0 received=0/);
   assert.match(text, /경기도 수원시 영통구 영통동 12-3 가동/);
   assert.ok(!text.includes('serviceKey='), '키/URL 전체를 남기지 않는다');
   assert.ok(!text.includes('TEST-KEY-MUST-NOT-APPEAR'));
@@ -794,6 +955,7 @@ test('결과 없음 리포트에 키·URL 없이 실제 조회값과 원래 소�
   const csv = strFromU8(zip['처리결과_리포트.csv']);
   assert.match(csv, /건축물대장/);
   assert.match(csv, /sigunguCd=41117 bjdongCd=10500 platGbCd=0 bun=0012 ji=0003/);
+  assert.match(csv, /totalCount=0 received=0/);
   assert.ok(!csv.includes('serviceKey='), 'CSV 에도 키/URL 전체를 남기지 않는다');
   assert.ok(!csv.includes('TEST-KEY-MUST-NOT-APPEAR'));
 });
@@ -807,6 +969,8 @@ test('처리결과 CSV 에 결과 없음 지번 3세트를 모두 남긴다', ()
     bun,
     ji: '0000',
     address,
+    totalCount: 4,
+    received: 1,
   }));
   const csv = buildResultCsv(
     {
@@ -831,6 +995,7 @@ test('처리결과 CSV 에 결과 없음 지번 3세트를 모두 남긴다', ()
   for (const bun of ['0269', '0270', '0271']) {
     assert.match(csv, new RegExp(`bun=${bun}`));
   }
+  assert.match(csv, /totalCount=4 received=1/);
   assert.ok(!csv.includes('serviceKey='));
 });
 
