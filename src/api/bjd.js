@@ -4,12 +4,25 @@ import BJD_TABLE from '../../data/bjd_codes.json' with { type: 'json' };
 
 const BUNJI = /(?:\s+산\s*\d+(?:-\d+)?|\s+\d+(?:\s*-\s*\d+)?(?:\s*(?:번지|호))?)(?:\s+.*)?$/;
 const compact = (value) => String(value == null ? '' : value).replace(/\s+/g, '');
+const PARCEL_TOKEN = /^(산)?\s*(\d+)(?:\s*-\s*(\d+))?(?:번지|호)?$/;
+const DONG_TOKEN = /^(?:제\s*)?(?:\d+|[가-힣A-Za-z])\s*동(?:호)?$/;
 
-/** 지번 앞부분만 남긴다. `[도로명주소]` 뒤와 번지(12, 12-3, 산 12)를 잘라 낸다. */
+function cleanToken(value) {
+  return String(value == null ? '' : value).replace(/^[,\s]+|[,\s]+$/g, '');
+}
+
+/** 지번 앞부분만 남긴다. `[도로명주소]` 뒤와 지번 묶음(12-3, 269, 270, 산 12)을 잘라 낸다. */
 export function headCut(address) {
   let text = String(address == null ? '' : address).trim().replace(/\s+/g, ' ');
   text = text.replace(/·/g, ' ');
   text = text.split('[도로명주소]')[0].trim();
+  // 토큰 단위로 첫 지번(또는 '산 12') 앞을 자른다. '중앙동1가' 같은 법정동 이름은 지번이 아니다.
+  const tokens = text.split(' ');
+  const index = tokens.findIndex((token, position) => {
+    const cleaned = cleanToken(token);
+    return PARCEL_TOKEN.test(cleaned) || (cleaned === '산' && PARCEL_TOKEN.test(cleanToken(tokens[position + 1])));
+  });
+  if (index >= 0) return tokens.slice(0, index).join(' ').replace(/[,\s]+$/, '').trim();
   return text.replace(BUNJI, '').trim();
 }
 
@@ -203,17 +216,78 @@ export function pnuFromAddress(address) {
   return { ok: true, pnu, code: bjd.code, reason: null };
 }
 
-/** 등기부 건물 주소에서 지번 뒤의 동명(가동, 101동 등)을 뽑는다. 법정동 이름은 쓰지 않는다. */
-export function extractDongName(address) {
-  const head = String(address == null ? '' : address).split('[도로명주소]')[0].trim();
-  const tokens = head.split(/\s+/);
-  let jibunIndex = -1;
+/**
+ * 소재지에서 지번을 순서대로 모두 뽑고, 지번과 분리한 동 표기(제2동호, 가동, A동)를 돌려준다.
+ * '269, 270, 271 제2동호' → 지번 3개. '123-1, 123-2 외 1필지' → 나열된 2개.
+ * @returns {{parcels:{bun:string,ji:string,platGbCd:string,label:string}[], dongNm:string}}
+ */
+export function parseJibunList(address) {
+  const head = String(address == null ? '' : address)
+    .split('[도로명주소]')[0]
+    .replace(/\s+/g, ' ')
+    .trim();
+  const tokens = head.split(' ').map(cleanToken).filter(Boolean);
+  const parcels = [];
+  const seen = new Set();
+  let pendingSan = false;
+  let skipNext = false;
+  let dongSeen = false;
+  let firstParcelIndex = -1;
+
   tokens.forEach((token, index) => {
-    if (/^(?:산)?\d+(?:-\d+)?(?:번지|호)?$/.test(token)) jibunIndex = index;
+    if (token === '외') {
+      skipNext = true;
+      return;
+    }
+    if (token === '산') {
+      pendingSan = true;
+      return;
+    }
+    // 동 표기 뒤의 '101호' 같은 전유부분 호수는 지번이 아니다.
+    if (dongSeen && /^\d+호$/.test(token)) return;
+    if (DONG_TOKEN.test(token)) {
+      dongSeen = true;
+      return;
+    }
+    const match = PARCEL_TOKEN.exec(token);
+    if (match) {
+      if (skipNext) {
+        skipNext = false;
+        pendingSan = false;
+        return;
+      }
+      const bun = match[2].padStart(4, '0');
+      const ji = (match[3] || '0').padStart(4, '0');
+      const platGbCd = match[1] || pendingSan ? '1' : '0';
+      const key = `${platGbCd}|${bun}|${ji}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        const number = `${match[2]}${match[3] ? `-${match[3]}` : ''}`;
+        parcels.push({ bun, ji, platGbCd, label: `${platGbCd === '1' ? '산 ' : ''}${number}` });
+      }
+      if (firstParcelIndex < 0) firstParcelIndex = index;
+      pendingSan = false;
+      return;
+    }
+    if (!DONG_TOKEN.test(token)) {
+      skipNext = false;
+      pendingSan = false;
+    }
   });
-  const after = jibunIndex >= 0 ? tokens.slice(jibunIndex + 1) : [];
-  const token = after.find((part) => /동$/.test(part));
-  return token ? token.replace(/^제/, '') : '';
+
+  let dongNm = '';
+  for (let index = firstParcelIndex + 1; index < tokens.length; index += 1) {
+    if (DONG_TOKEN.test(tokens[index])) {
+      dongNm = tokens[index].replace(/^제\s*/, '');
+      break;
+    }
+  }
+  return { parcels, dongNm };
+}
+
+/** 등기부 건물 주소에서 지번 뒤의 동명(가동, 101동, 제2동호 등)을 뽑는다. 법정동 이름은 쓰지 않는다. */
+export function extractDongName(address) {
+  return parseJibunList(address).dongNm;
 }
 
 export { BJD_TABLE };

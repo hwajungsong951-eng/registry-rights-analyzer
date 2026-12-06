@@ -1,7 +1,7 @@
 // P8: 건축HUB 건축물대장 표제부 API. 선택 기능이며 기본은 호출하지 않는다.
 // 인증키는 빌드 시 주입된 내장 키 또는 화면에서 직접 입력한 키(메모리)만 쓴다.
 // 네트워크 호출은 이 파일과 landprice.js 에만 둔다(check:offline).
-import { extractDongName, lookupBjd, parcelToApi } from './bjd.js';
+import { lookupBjd, parseJibunList } from './bjd.js';
 import { mapLimit } from './concurrency.js';
 import {
   encodeKeyParam,
@@ -46,21 +46,6 @@ function errorKindOf(resultCode, resultMsg) {
   if (isDailyLimitFailure(resultCode, resultMsg)) return 'daily_limit';
   if (isAuthFailure(resultCode, resultMsg)) return 'auth';
   return 'api';
-}
-
-function queryOf(request, overrides = {}) {
-  return {
-    sigunguCd: request.sigunguCd,
-    bjdongCd: request.bjdongCd,
-    platGbCd: request.platGbCd,
-    bun: request.bun,
-    ji: overrides.ji == null ? request.ji : overrides.ji,
-    address: request.address,
-  };
-}
-
-function isEmptyResult(parsed) {
-  return Boolean(parsed && parsed.ok && Array.isArray(parsed.items) && parsed.items.length === 0);
 }
 
 function combineRemark(...notes) {
@@ -173,8 +158,12 @@ export function buildBrTitleUrl(params = {}) {
   return `${base}/${operation}?${query}`;
 }
 
-function normalizeDong(value) {
-  return safe(value).replace(/\s+/g, '').replace(/^제/, '');
+function normalizeDongKey(value) {
+  const text = safe(value).replace(/\s+/g, '').replace(/^제/, '');
+  if (!text) return '';
+  const digits = /(\d+)/.exec(text);
+  // 제2동 = 2동 = 제2동호 → 숫자만 비교한다.
+  return digits ? `n:${Number(digits[1])}` : `t:${text.replace(/호$/, '')}`;
 }
 
 function areaOf(item) {
@@ -182,29 +171,44 @@ function areaOf(item) {
   return Number.isFinite(value) ? value : 0;
 }
 
+function withinArea(item, area) {
+  const target = Number(area);
+  if (!Number.isFinite(target) || target <= 0) return false;
+  return Math.abs(areaOf(item) - target) <= target * 0.01;
+}
+
+function isMainBuilding(item) {
+  return safe(item && item.mainAtchGbCdNm).replace(/\s+/g, '').includes('주건축물');
+}
+
 /**
- * 한 지번에 대장이 여러 건이면 주건축물 중 연면적 최대를 쓴다.
- * 주부속 구분이 없는 예전 응답은 동명 일치 1건으로 폴백한다.
+ * 한 지번에 대장이 여러 건이면 (a) 동명칭, (b) 등기부 면적 ±1%, (c) 주건축물 최대
+ * 순서로 고른다. (c)로 골랐으면 동을 특정하지 못한 것이므로 확인 비고를 남긴다.
  */
-function selectBuildingItem(items, dongNm) {
+function selectBuildingItem(items, dongNm, registryArea) {
   if (items.length === 1) return { item: items[0], remark: null };
-  const hasMainField = items.some((item) => safe(item.mainAtchGbCdNm).trim());
-  const mains = items.filter((item) => safe(item.mainAtchGbCdNm).replace(/\s+/g, '').includes('주건축물'));
-  // 주부속 구분이 아예 없는 예전 응답은 연면적 최대로 고른다.
-  const candidates = mains.length ? mains : hasMainField ? [] : items;
-  if (candidates.length) {
-    const selected = candidates.reduce((best, item) => (areaOf(item) > areaOf(best) ? item : best), candidates[0]);
-    return { item: selected, remark: `대장 ${items.length}건 중 주건축물` };
+  const dong = normalizeDongKey(dongNm);
+  const dongMatches = dong ? items.filter((item) => normalizeDongKey(item.dongNm) === dong) : [];
+  let pool = dongMatches.length ? dongMatches : items;
+  if (pool.length === 1) return { item: pool[0], remark: null };
+
+  if (registryArea != null && Number(registryArea) > 0) {
+    const areaMatches = pool.filter((item) => withinArea(item, registryArea));
+    if (areaMatches.length === 1) return { item: areaMatches[0], remark: null };
+    if (areaMatches.length > 1) pool = areaMatches;
   }
-  const dong = normalizeDong(dongNm);
-  const matches = dong ? items.filter((item) => normalizeDong(item.dongNm) === dong) : [];
-  return matches.length === 1 ? { item: matches[0], remark: null } : { item: null, remark: null };
+  if (pool.length === 1) return { item: pool[0], remark: null };
+
+  const mains = pool.filter(isMainBuilding);
+  const candidates = mains.length ? mains : pool;
+  const selected = candidates.reduce((best, item) => (areaOf(item) > areaOf(best) ? item : best), candidates[0]);
+  return { item: selected, remark: '동 특정 불가, 확인 필요' };
 }
 
 /**
  * 건축물대장 응답(JSON 객체·문자열·XML) → 건축년도 후보.
  * @param {object|string} payload
- * @param {{dongNm?:string}} [options]
+ * @param {{dongNm?:string, registryArea?:number}} [options]
  * @returns {{ok:boolean, resultCode:string, resultMsg:string, items:object[],
  *   item:object|null, year:string|null, note:string|null, authError:boolean, error:string|null}}
  */
@@ -280,7 +284,7 @@ export function parseBrTitle(payload, options = {}) {
       };
     }
 
-    const selection = selectBuildingItem(items, options.dongNm);
+    const selection = selectBuildingItem(items, options.dongNm, options.registryArea);
     const selected = selection.item;
     const year = selected ? extractUseYear(selected.useAprDay) : '';
     const yearMonth = selected ? extractUseYearMonth(selected.useAprDay) : '';
@@ -325,6 +329,40 @@ export function parseBrTitle(payload, options = {}) {
   }
 }
 
+/** 캐시한 응답에서 이 건물(동·면적)에 맞는 1건을 다시 고른다. */
+function applySelection(parsed, request) {
+  if (!parsed || parsed.ok === false) return parsed;
+  if (!Array.isArray(parsed.items) || parsed.items.length === 0) return parsed;
+  const selection = selectBuildingItem(parsed.items, request.dongNm, request.registryArea);
+  const selected = selection.item;
+  const year = selected ? extractUseYear(selected.useAprDay) : '';
+  const yearMonth = selected ? extractUseYearMonth(selected.useAprDay) : '';
+  return {
+    ...parsed,
+    item: selected,
+    year: year || null,
+    yearMonth: yearMonth || null,
+    note: year ? null : NOTE,
+    remark: year ? selection.remark : null,
+    reason: selected ? (year ? null : 'no_useAprDay') : 'no_dong_match',
+  };
+}
+
+/** 건물 표제부의 층별 면적 합(집합건물은 전유면적)을 등기부 면적으로 쓴다. */
+function propertyArea(property) {
+  if (!property) return null;
+  if (property.kind === 'unit') {
+    const area = Number(property.area);
+    return Number.isFinite(area) && area > 0 ? area : null;
+  }
+  const floors = Array.isArray(property.floors) ? property.floors : [];
+  const total = floors.reduce((sum, entry) => {
+    const area = Number(Array.isArray(entry) ? entry[1] : entry && entry.area);
+    return sum + (Number.isFinite(area) ? area : 0);
+  }, 0);
+  return total > 0 ? total : null;
+}
+
 /**
  * fetch 한 곳. 오류 메시지에 URL·키를 넣지 않는다.
  * 23(초당 한도)은 1초 간격으로 최대 2번 더 시도하고, 22(일일 한도)는 재시도하지 않는다.
@@ -363,7 +401,7 @@ export async function fetchBrTitle(params, options = {}) {
           : response && typeof response.json === 'function'
             ? JSON.stringify(await response.json())
             : String(response);
-      const parsed = parseBrTitle(text, { dongNm: params.dongNm });
+      const parsed = parseBrTitle(text, { dongNm: params.dongNm, registryArea: params.registryArea });
       if (response && response.ok === false) {
         return parsed && parsed.ok === false
           ? parsed
@@ -399,64 +437,107 @@ export async function fetchBrTitle(params, options = {}) {
  * 건물·집합건물 문서들의 건축년도를 조회한다. 코드 매칭 실패는 W23, API 실패는 비고만 남긴다.
  * 동시 호출은 최대 3건. 인증키 오류와 22(일일 한도)면 남은 호출을 건너뛴다.
  * 23(초당 한도)은 해당 건만 1초 간격으로 3회 시도하고, 실패해도 다음 건은 계속한다.
+ * 소재지의 지번이 여러 개면 첫 지번부터 순서대로 조회하고 지번당 한 번만 호출한다.
  * @param {object[]} docs analyzeDoc 결과
  * @param {{mode?:string, manualKey?:string, serviceKey?:string, enabled?:boolean,
  *   fetchImpl?:Function, sleepImpl?:Function, retryDelayMs?:number,
  *   networkRetryDelayMs?:number, concurrency?:number}} [options]
- * @returns {Promise<{results:Map<string,object>, keyError:object|null, requests:number,
- *   called:number, mode:string}>}
+ * @returns {Promise<{results:Map<string,object>, targets:object[], keyError:object|null,
+ *   requests:number, called:number, mode:string}>}
  */
 export async function resolveBuildingYears(docs, options = {}) {
   const selection = selectKey(options, BUILTIN_KEY);
   const results = new Map();
+  const targets = [];
   if (selection.mode === 'off') {
-    return { results, keyError: null, requests: 0, called: 0, mode: 'off' };
+    return { results, targets, keyError: null, requests: 0, called: 0, mode: 'off' };
   }
+
+  const setResult = (id, info, meta = {}) => {
+    results.set(id, info);
+    targets.push({ id, file: meta.file, address: meta.address || null, info });
+  };
+
   const requests = [];
   for (const doc of Array.isArray(docs) ? docs : []) {
     if (!doc || (doc.type !== '건물' && doc.type !== '집합건물')) continue;
-    const property =
-      (doc.properties || []).find((item) => item.kind === 'building' || item.kind === 'unit') ||
-      (doc.properties || [])[0];
-    const address = property && property.address;
-    if (!address) {
-      results.set(doc.file, {
-        year: null,
-        warning: 'W23',
-        category: 'address',
-        note: NOTE,
-        reason: 'no_address',
-      });
+    const allProperties = doc.properties || [];
+    const selectedProperties = allProperties.filter(
+      (item) => item && (item.kind === 'building' || item.kind === 'unit'),
+    );
+    // 건물·집합건물 속성이 여러 개면 각각을 별도 대상으로 조회한다.
+    const properties = selectedProperties.length ? selectedProperties : allProperties.slice(0, 1);
+    if (!properties.length) {
+      setResult(
+        doc.file,
+        { year: null, warning: 'W23', category: 'address', note: NOTE, reason: 'no_address', queries: [] },
+        { file: doc.file },
+      );
       continue;
     }
-    const match = lookupBjd(address);
-    if (!match.ok) {
-      results.set(doc.file, {
-        year: null,
-        warning: 'W23',
-        category: 'address',
-        note: NOTE,
-        reason: match.reason,
+    const multiple = properties.length > 1;
+    properties.forEach((property, index) => {
+      const id = multiple ? `${doc.file}#${index + 1}` : doc.file;
+      const address = property && property.address;
+      if (!address) {
+        setResult(
+          id,
+          { year: null, warning: 'W23', category: 'address', note: NOTE, reason: 'no_address', queries: [] },
+          { file: doc.file },
+        );
+        return;
+      }
+      const match = lookupBjd(address);
+      if (!match.ok) {
+        setResult(
+          id,
+          {
+            year: null,
+            warning: 'W23',
+            category: 'address',
+            note: NOTE,
+            reason: match.reason,
+            address,
+            queries: [],
+          },
+          { file: doc.file, address },
+        );
+        return;
+      }
+      const jibuns = parseJibunList(address);
+      if (!jibuns.parcels.length) {
+        setResult(
+          id,
+          {
+            year: null,
+            warning: 'W23',
+            category: 'address',
+            note: NOTE,
+            reason: 'no_jibun',
+            address,
+            queries: [],
+          },
+          { file: doc.file, address },
+        );
+        return;
+      }
+      requests.push({
+        id,
+        file: doc.file,
+        type: doc.type,
+        address,
+        code: match.code,
+        sigunguCd: match.sigunguCd || match.code.slice(0, 5),
+        bjdongCd: match.bjdongCd || match.code.slice(5, 10),
+        dongNm: jibuns.dongNm,
+        registryArea: propertyArea(property),
+        parcels: jibuns.parcels,
       });
-      continue;
-    }
-    const parcel = parcelToApi(address);
-    requests.push({
-      file: doc.file,
-      type: doc.type,
-      address,
-      code: match.code,
-      sigunguCd: match.sigunguCd || match.code.slice(0, 5),
-      bjdongCd: match.bjdongCd || match.code.slice(5, 10),
-      dongNm: extractDongName(address),
-      platGbCd: parcel.platGbCd || '0',
-      bun: pad4(parcel.bun || '0'),
-      ji: pad4(parcel.ji || '0'),
     });
   }
 
   if (!requests.length) {
-    return { results, keyError: null, requests: 0, called: 0, mode: selection.mode };
+    return { results, targets, keyError: null, requests: 0, called: 0, mode: selection.mode };
   }
 
   if (selection.error) {
@@ -472,15 +553,21 @@ export async function resolveBuildingYears(docs, options = {}) {
       reason: selection.error,
     };
     for (const request of requests) {
-      results.set(request.file, {
-        year: null,
-        note: NOTE,
-        category,
-        errorKind: 'auth',
-        error: AUTH_ERROR_MESSAGE,
-      });
+      setResult(
+        request.id,
+        {
+          year: null,
+          note: NOTE,
+          category,
+          errorKind: 'auth',
+          error: AUTH_ERROR_MESSAGE,
+          address: request.address,
+          queries: [],
+        },
+        { file: request.file, address: request.address },
+      );
     }
-    return { results, keyError, requests: requests.length, called: 0, mode: selection.mode };
+    return { results, targets, keyError, requests: requests.length, called: 0, mode: selection.mode };
   }
 
   const fetchOptions = {
@@ -489,61 +576,152 @@ export async function resolveBuildingYears(docs, options = {}) {
     retryDelayMs: options.retryDelayMs,
     networkRetryDelayMs: options.networkRetryDelayMs,
   };
-  const requestTitle = (request, overrides = {}) =>
-    fetchBrTitle({ ...request, ...overrides, serviceKey: selection.key }, fetchOptions);
+  const queryMeta = (request, parcel, overrides = {}) => ({
+    sigunguCd: request.sigunguCd,
+    bjdongCd: request.bjdongCd,
+    platGbCd: parcel.platGbCd,
+    bun: parcel.bun,
+    ji: overrides.ji == null ? parcel.ji : pad4(overrides.ji),
+    address: request.address,
+  });
 
-  // 결과 없음이면 ① 부번 0000 재조회, ② 집합건물이면 총괄표제부를 한 번 더 본다.
+  // 같은 지번(과 오퍼레이션)은 여러 동이 같은 PDF에 있어도 한 번만 조회한다.
+  const queryCache = new Map();
+  const queryParcel = (request, parcel, overrides = {}) => {
+    const operation = overrides.operation || BLDREG_OPERATION;
+    const ji = overrides.ji == null ? parcel.ji : pad4(overrides.ji);
+    const key = [
+      request.sigunguCd,
+      request.bjdongCd,
+      parcel.platGbCd,
+      parcel.bun,
+      ji,
+      operation,
+    ].join('|');
+    if (!queryCache.has(key)) {
+      queryCache.set(
+        key,
+        fetchBrTitle(
+          {
+            serviceKey: selection.key,
+            sigunguCd: request.sigunguCd,
+            bjdongCd: request.bjdongCd,
+            platGbCd: parcel.platGbCd,
+            bun: parcel.bun,
+            ji,
+            operation,
+            dongNm: request.dongNm,
+            registryArea: request.registryArea,
+          },
+          fetchOptions,
+        ),
+      );
+    }
+    return queryCache.get(key);
+  };
+
+  // 첫 지번부터 조회하고, 결과가 없을 때만 다음 지번으로 넘어간다.
+  // 모든 지번이 비었을 때만 ① 부번 0000, ② 집합건물 총괄표제부를 한 번 더 본다.
   const resolveRequest = async (request) => {
-    const originalQuery = queryOf(request);
-    let parsed = await requestTitle(request);
-    let query = originalQuery;
-    let fallback = null;
-    if (parsed && parsed.year) {
-      return { ...parsed, query, remark: parsed.remark || null, fallback };
-    }
-    if (!isEmptyResult(parsed)) {
-      return { ...parsed, query, remark: parsed.remark || null, fallback };
+    const originalQueries = request.parcels.map((parcel) => queryMeta(request, parcel));
+    let lastParsed = null;
+    let found = null;
+
+    for (let index = 0; index < request.parcels.length; index += 1) {
+      const parcel = request.parcels[index];
+      const meta = originalQueries[index];
+      const parsed = applySelection(await queryParcel(request, parcel), request);
+      if (!parsed || parsed.ok === false) {
+        return {
+          ...(parsed || {}),
+          query: meta,
+          queries: originalQueries.slice(0, index + 1),
+          remark: (parsed && parsed.remark) || null,
+          fallback: null,
+        };
+      }
+      lastParsed = parsed;
+      if (Array.isArray(parsed.items) && parsed.items.length > 0) {
+        found = { parsed, parcel, meta, index };
+        break;
+      }
     }
 
-    if (request.ji !== '0000') {
+    if (found) {
+      const remark =
+        found.index > 0 ? combineRemark(`대장 지번 ${found.parcel.label}`, found.parsed.remark) : found.parsed.remark || null;
+      return {
+        ...found.parsed,
+        query: found.meta,
+        queries: originalQueries.slice(0, found.index + 1),
+        remark,
+        fallback: null,
+      };
+    }
+
+    let fallback = null;
+    for (const parcel of request.parcels) {
+      if (parcel.ji === '0000') continue;
       fallback = 'ji0000';
-      const retried = await requestTitle(request, { ji: '0000' });
-      query = queryOf(request, { ji: '0000' });
-      if (retried && retried.year) {
+      const meta = queryMeta(request, parcel, { ji: '0000' });
+      const retried = applySelection(await queryParcel(request, parcel, { ji: '0000' }), request);
+      if (!retried || retried.ok === false) {
+        return {
+          ...(retried || {}),
+          query: meta,
+          queries: originalQueries,
+          remark: (retried && retried.remark) || null,
+          fallback,
+        };
+      }
+      lastParsed = retried || lastParsed;
+      if (Array.isArray(retried.items) && retried.items.length > 0) {
         return {
           ...retried,
-          query,
+          query: meta,
+          queries: originalQueries,
           remark: combineRemark('대장 지번 상이(부번 무시)', retried.remark),
           fallback,
         };
       }
-      if (!isEmptyResult(retried)) {
-        return { ...retried, query, remark: retried.remark || null, fallback };
-      }
-      parsed = retried || parsed;
-      query = originalQuery;
     }
 
     if (request.type === '집합건물') {
       fallback = 'recap';
-      const recap = await requestTitle(request, { operation: BLDREG_RECAP_OPERATION });
-      query = queryOf(request);
-      if (recap && recap.year) {
+      const parcel = request.parcels[0];
+      const meta = queryMeta(request, parcel);
+      const recap = applySelection(
+        await queryParcel(request, parcel, { operation: BLDREG_RECAP_OPERATION }),
+        request,
+      );
+      if (!recap || recap.ok === false) {
+        return {
+          ...(recap || {}),
+          query: meta,
+          queries: originalQueries,
+          remark: (recap && recap.remark) || null,
+          fallback,
+        };
+      }
+      lastParsed = recap || lastParsed;
+      if (Array.isArray(recap.items) && recap.items.length > 0) {
         return {
           ...recap,
-          query,
+          query: meta,
+          queries: originalQueries,
           remark: combineRemark('총괄표제부 기준', recap.remark),
           fallback,
         };
       }
-      if (!isEmptyResult(recap)) {
-        return { ...recap, query, remark: recap.remark || null, fallback };
-      }
-      parsed = recap || parsed;
-      query = originalQuery;
     }
 
-    return { ...parsed, query: originalQuery, remark: parsed.remark || null, fallback };
+    return {
+      ...(lastParsed || {}),
+      query: originalQueries[0],
+      queries: originalQueries,
+      remark: (lastParsed && lastParsed.remark) || null,
+      fallback,
+    };
   };
 
   const { results: fetched, keyError } = await mapLimit(
@@ -557,16 +735,22 @@ export async function resolveBuildingYears(docs, options = {}) {
   requests.forEach((request, index) => {
     const parsed = fetched[index] || {};
     if (parsed.year) {
-      results.set(request.file, {
-        year: parsed.year,
-        yearMonth: parsed.yearMonth || parsed.year,
-        note: null,
-        warning: null,
-        category: null,
-        remark: parsed.remark || null,
-        query: parsed.query || queryOf(request),
-        fallback: parsed.fallback || null,
-      });
+      setResult(
+        request.id,
+        {
+          year: parsed.year,
+          yearMonth: parsed.yearMonth || parsed.year,
+          note: null,
+          warning: null,
+          category: null,
+          remark: parsed.remark || null,
+          query: parsed.query || null,
+          queries: parsed.queries || [],
+          fallback: parsed.fallback || null,
+          address: request.address,
+        },
+        { file: request.file, address: request.address },
+      );
       return;
     }
     const category =
@@ -575,24 +759,31 @@ export async function resolveBuildingYears(docs, options = {}) {
         : !fetched[index] && keyError
           ? keyError.category || 'network'
           : categoryOf(parsed);
-    results.set(request.file, {
-      year: null,
-      yearMonth: null,
-      note: NOTE,
-      warning: parsed.warning || null,
-      category,
-      error: parsed.error || (keyError && keyError.error) || null,
-      errorKind: parsed.errorKind || (keyError && keyError.errorKind) || null,
-      reason: parsed.reason || null,
-      remark: parsed.remark || null,
-      query: parsed.query || queryOf(request),
-      fallback: parsed.fallback || null,
-      skipped: Boolean(parsed.skipped) || (!fetched[index] && Boolean(keyError)),
-    });
+    setResult(
+      request.id,
+      {
+        year: null,
+        yearMonth: null,
+        note: NOTE,
+        warning: parsed.warning || null,
+        category,
+        error: parsed.error || (keyError && keyError.error) || null,
+        errorKind: parsed.errorKind || (keyError && keyError.errorKind) || null,
+        reason: parsed.reason || null,
+        remark: parsed.remark || null,
+        query: parsed.query || null,
+        queries: parsed.queries || [],
+        fallback: parsed.fallback || null,
+        skipped: Boolean(parsed.skipped) || (!fetched[index] && Boolean(keyError)),
+        address: request.address,
+      },
+      { file: request.file, address: request.address },
+    );
   });
 
   return {
     results,
+    targets,
     keyError,
     requests: requests.length,
     called: fetched.filter((item) => item && !item.skipped).length,

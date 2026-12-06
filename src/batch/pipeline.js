@@ -232,7 +232,7 @@ function csvCell(value) {
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
-function buildResultCsv(report, names) {
+export function buildResultCsv(report, names) {
   const rows = [
     ['표', '번호', '이름', '구분', '등급', '코드', '메시지', 'PDF수', '근저당열', '행수', '경고'],
   ];
@@ -245,6 +245,28 @@ function buildResultCsv(report, names) {
       file.grade || '-',
       (file.codes || []).join('|'),
       maskText((file.messages || []).join(' / '), names),
+      '',
+      '',
+      '',
+      '',
+    ]);
+  }
+  for (const failure of (report.bldreg && report.bldreg.failures) || []) {
+    const queryText = (failure.queries || [])
+      .map(
+        (query) =>
+          `sigunguCd=${query.sigunguCd} bjdongCd=${query.bjdongCd} ` +
+          `platGbCd=${query.platGbCd} bun=${query.bun} ji=${query.ji}`,
+      )
+      .join(' / ');
+    rows.push([
+      '건축물대장',
+      '',
+      failure.file || '',
+      failure.label || failure.category || '-',
+      '',
+      failure.category || '-',
+      [failure.reason, queryText, failure.address].filter(Boolean).join(' | '),
       '',
       '',
       '',
@@ -615,23 +637,57 @@ export async function runBatch(files, options = {}) {
     ? { enabled: false, mode: 'off', categories: { off: buildingDocs.length } }
     : { enabled: false, mode: 'off', categories: {} };
   let buildingYears = null;
+  let buildingByAddress = null;
   const bldregMode = keyMode(options.bldreg);
   if (bldregMode !== 'off') {
     try {
       const resolution = await resolveBuildingYears(docs, options.bldreg);
       buildingYears = new Map();
-      for (const [file, info] of resolution.results) buildingYears.set(keyOf(file), info);
+      buildingByAddress = new Map();
+      const targetList =
+        Array.isArray(resolution.targets) && resolution.targets.length
+          ? resolution.targets
+          : [...resolution.results].map(([file, info]) => ({ id: file, file, address: info.address || null, info }));
+      for (const target of targetList) {
+        const fileKey = keyOf(target.file);
+        const current = buildingYears.get(fileKey);
+        // 같은 PDF 에 여러 동이 있으면 파일 대표값은 성공한 첫 결과를 쓴다.
+        if (!current || (!current.year && target.info.year)) buildingYears.set(fileKey, target.info);
+        if (target.address) buildingByAddress.set(`${fileKey}|${target.address}`, target.info);
+      }
       for (const [file, info] of buildingYears) {
         if (info.warning !== 'W23') continue;
         const doc = docs.find((candidate) => candidate && keyOf(candidate.file) === file);
         if (doc && Array.isArray(doc.warnings) && !doc.warnings.includes('W23')) doc.warnings.push('W23');
       }
-      const values = [...buildingYears.values()];
+      const values = targetList.map((target) => target.info);
       const categories = {};
       const queries = [];
-      for (const [file, info] of buildingYears) {
+      const failures = [];
+      const seenQueries = new Set();
+      for (const target of targetList) {
+        const info = target.info;
+        const file = keyOf(target.file);
         if (info.category) categories[info.category] = (categories[info.category] || 0) + 1;
-        if (info.category === 'no_result' && info.query) queries.push({ file, ...info.query });
+        const attempts = info.queries && info.queries.length ? info.queries : info.query ? [info.query] : [];
+        if (info.category === 'no_result') {
+          for (const query of attempts) {
+            const key = `${file}|${query.sigunguCd}|${query.bjdongCd}|${query.platGbCd}|${query.bun}|${query.ji}`;
+            if (seenQueries.has(key)) continue;
+            seenQueries.add(key);
+            queries.push({ file, ...query });
+          }
+        }
+        if (!info.year) {
+          failures.push({
+            file,
+            address: info.address || target.address || null,
+            category: info.category || null,
+            label: info.category ? BLDREG_CATEGORY_LABELS[info.category] || info.category : null,
+            reason: info.reason || info.error || null,
+            queries: attempts,
+          });
+        }
       }
       bldregInfo = {
         enabled: true,
@@ -643,6 +699,7 @@ export async function runBatch(files, options = {}) {
         failed: values.filter((info) => !info.year).length,
         categories,
         queries,
+        failures,
         keyError: resolution.keyError
           ? {
               message: resolution.keyError.error || AUTH_ERROR_MESSAGE,
@@ -659,6 +716,8 @@ export async function runBatch(files, options = {}) {
         matched: 0,
         failed: buildingDocs.length,
         categories: { network: buildingDocs.length },
+        queries: [],
+        failures: [],
         keyError: { message: AUTH_ERROR_MESSAGE, kind: 'network' },
       };
     }
@@ -712,7 +771,10 @@ export async function runBatch(files, options = {}) {
   if (buildingYears) {
     for (const sheet of grouped.sheets) {
       for (const row of sheet.building || []) {
-        const info = buildingYears.get(keyOf(row.src));
+        const fileKey = keyOf(row.src);
+        const info =
+          (buildingByAddress && buildingByAddress.get(`${fileKey}|${row.address}`)) ||
+          buildingYears.get(fileKey);
         if (!info) continue;
         if (info.yearMonth) row.builtYearMonth = info.yearMonth;
         else if (info.year) row.builtYear = Number(info.year);
