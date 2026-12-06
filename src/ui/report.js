@@ -151,6 +151,12 @@ export function renderReport(container, report, options = {}) {
       );
     }
   }
+  if (report.bldreg && report.bldreg.queries && report.bldreg.queries.length) {
+    container.append(el('div', { className: 'status', textContent: strings.bldregQueriesTitle }));
+    for (const query of report.bldreg.queries) {
+      container.append(el('div', { className: 'status', textContent: strings.bldregQueryLine(query) }));
+    }
+  }
   if (report.landPrice && report.landPrice.enabled) {
     container.append(
       el('span', {

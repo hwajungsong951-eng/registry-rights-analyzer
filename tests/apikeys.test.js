@@ -142,12 +142,13 @@ test('건축물대장: 결과 없음은 연도 공란, 네트워크 오류는 �
   const failed = await resolveBuildingYears([buildingDoc(1), buildingDoc(2), buildingDoc(3)], {
     mode: 'manual',
     manualKey: 'K',
+    sleepImpl: async () => {},
     fetchImpl: async () => {
       calls += 1;
       throw new Error('network');
     },
   });
-  assert.equal(calls, 3, '네트워크 오류는 키 오류가 아니므로 문서마다 시도한다');
+  assert.equal(calls, 6, '네트워크 오류는 문서마다 2초 뒤 1번 재시도한다');
   assert.equal(failed.keyError, null);
   for (const n of [1, 2, 3]) assert.equal(failed.results.get(`B${n}`).year, null);
 });

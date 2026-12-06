@@ -34,6 +34,9 @@ export const strings = {
   bldregError: '건축물대장 조회 실패(네트워크/키) — D열은 공란으로 두고 계속합니다.',
   bldregCategoryLabels: BLDREG_CATEGORY_LABELS,
   bldregCategoryLine: (label, count) => `건축물대장: ${label} ${count}건 — D열은 공란입니다.`,
+  bldregQueriesTitle: '건축물대장 결과 없음 — 실제 조회값',
+  bldregQueryLine: (query) =>
+    `sigunguCd=${query.sigunguCd} bjdongCd=${query.bjdongCd} platGbCd=${query.platGbCd} bun=${query.bun} ji=${query.ji} / ${query.address}`,
 
   // 토지 공시지가(vworld, 선택)
   landPriceSectionTitle: '토지 공시지가 (선택, 기본 호출 안 함)',

@@ -114,11 +114,13 @@ test('모의 응답 5종: 단건·복수(동명 일치)·useAprDay 없음·결�
   assert.equal(multi.year, '2026');
   assert.equal(multi.yearMonth, '2026.02');
   assert.equal(multi.items.length, 2);
+  assert.match(multi.remark, /대장 2건 중 주건축물/);
 
+  // 동명이 일치하지 않아도 주건축물이 있으면 연면적 최대 1건을 쓴다.
   const noMatch = parseBrTitle(fixture('title_multi_dong.json'), { dongNm: '다동' });
-  assert.equal(noMatch.year, null);
-  assert.equal(noMatch.yearMonth, null);
-  assert.equal(noMatch.note, '건축년도 확인 필요');
+  assert.equal(noMatch.year, '2026');
+  assert.equal(noMatch.yearMonth, '2026.02');
+  assert.match(noMatch.remark, /대장 2건 중 주건축물/);
 
   const noUse = parseBrTitle(fixture('title_no_useAprDay.json'), {});
   assert.equal(noUse.year, null);
@@ -130,12 +132,126 @@ test('모의 응답 5종: 단건·복수(동명 일치)·useAprDay 없음·결�
   assert.equal(empty.yearMonth, null);
   assert.equal(empty.note, '건축년도 확인 필요');
 
+  const noData = parseBrTitle({
+    response: { header: { resultCode: '03', resultMsg: 'NODATA_ERROR' }, body: { items: '' } },
+  });
+  assert.equal(noData.ok, true);
+  assert.equal(noData.reason, 'no_result');
+
   const keyError = parseBrTitle(fixture('error_key.json'), {});
   assert.equal(keyError.ok, false);
   assert.equal(keyError.authError, true);
   assert.equal(keyError.year, null);
   assert.equal(keyError.yearMonth, null);
   assert.equal(keyError.error, AUTH_ERROR_MESSAGE);
+});
+
+test('대장 3건이면 주건축물 중 연면적 최대를 쓰고 비고를 남긴다', () => {
+  const payload = {
+    response: {
+      header: { resultCode: '00', resultMsg: 'NORMAL SERVICE.' },
+      body: {
+        items: {
+          item: [
+            { dongNm: '가동', mainAtchGbCdNm: '주건축물', totArea: '100', useAprDay: '20190101' },
+            { dongNm: '나동', mainAtchGbCdNm: '부속건축물', totArea: '9999', useAprDay: '20200101' },
+            { dongNm: '다동', mainAtchGbCdNm: '주건축물', totArea: '300', useAprDay: '20210202' },
+          ],
+        },
+      },
+    },
+  };
+  const parsed = parseBrTitle(payload, {});
+  assert.equal(parsed.item.dongNm, '다동');
+  assert.equal(parsed.year, '2021');
+  assert.equal(parsed.yearMonth, '2021.02');
+  assert.equal(parsed.remark, '대장 3건 중 주건축물');
+});
+
+test('결과 없음이면 부번 0000으로 재조회하고 실제 조회값을 남긴다', async () => {
+  const address = '경기도 수원시 영통구 영통동 12-3 가동';
+  const doc = {
+    file: 'F',
+    type: '건물',
+    properties: [{ kind: 'building', address }],
+  };
+  const calls = [];
+  const resolved = await resolveBuildingYears([doc], {
+    serviceKey: 'K',
+    fetchImpl: async (url) => {
+      const parsed = new URL(url);
+      calls.push({ operation: parsed.pathname.split('/').pop(), ji: parsed.searchParams.get('ji') });
+      return parsed.searchParams.get('ji') === '0003'
+        ? mockResponse(fixture('title_empty.json'))
+        : mockResponse(fixture('title_single.json'));
+    },
+  });
+  const info = resolved.results.get('F');
+  assert.deepEqual(calls, [
+    { operation: 'getBrTitleInfo', ji: '0003' },
+    { operation: 'getBrTitleInfo', ji: '0000' },
+  ]);
+  assert.equal(info.year, '2026');
+  assert.equal(info.yearMonth, '2026.02');
+  assert.equal(info.remark, '대장 지번 상이(부번 무시)');
+  assert.equal(info.fallback, 'ji0000');
+  assert.deepEqual(info.query, {
+    sigunguCd: '41117',
+    bjdongCd: '10500',
+    platGbCd: '0',
+    bun: '0012',
+    ji: '0000',
+    address,
+  });
+});
+
+test('집합건물 결과 없음이면 총괄표제부로 재조회한다', async () => {
+  const address = '경기도 수원시 영통구 영통동 1';
+  const doc = {
+    file: 'C',
+    type: '집합건물',
+    properties: [{ kind: 'unit', address }],
+  };
+  const calls = [];
+  const resolved = await resolveBuildingYears([doc], {
+    serviceKey: 'K',
+    fetchImpl: async (url) => {
+      const parsed = new URL(url);
+      calls.push(parsed.pathname.split('/').pop());
+      return parsed.pathname.endsWith('/getBrRecapTitleInfo')
+        ? mockResponse(fixture('title_single.json'))
+        : mockResponse(fixture('title_empty.json'));
+    },
+  });
+  const info = resolved.results.get('C');
+  assert.deepEqual(calls, ['getBrTitleInfo', 'getBrRecapTitleInfo']);
+  assert.equal(info.year, '2026');
+  assert.equal(info.yearMonth, '2026.02');
+  assert.equal(info.remark, '총괄표제부 기준');
+  assert.equal(info.fallback, 'recap');
+});
+
+test('네트워크 실패는 2초 뒤 1번 재시도해 성공한다', async () => {
+  const doc = {
+    file: 'N',
+    type: '건물',
+    properties: [{ kind: 'building', address: '경기도 수원시 영통구 영통동 1' }],
+  };
+  let calls = 0;
+  const delays = [];
+  const resolved = await resolveBuildingYears([doc], {
+    serviceKey: 'K',
+    sleepImpl: async (ms) => delays.push(ms),
+    fetchImpl: async () => {
+      calls += 1;
+      if (calls === 1) throw new Error('CORS');
+      return mockResponse(fixture('title_single.json'));
+    },
+  });
+  assert.equal(calls, 2);
+  assert.deepEqual(delays, [2000]);
+  assert.equal(resolved.results.get('N').year, '2026');
+  assert.equal(resolved.keyError, null);
 });
 
 test('사용승인일 연·월: YYYY.MM, 월 없음/00이면 연도만', () => {
@@ -320,6 +436,7 @@ test('건축물대장 오류를 원인별로 분류: HTTP 403 키 오류·일일
 
   const network = await resolveBuildingYears([docs[0]], {
     serviceKey: 'ok',
+    sleepImpl: async () => {},
     fetchImpl: async () => {
       throw new Error('network');
     },
@@ -453,6 +570,67 @@ test('23이 3회 연속 실패한 건만 리포트에 초당 한도로 남고 �
   assert.equal(result.report.bldreg.keyError, null);
   const zip = unzipSync(new Uint8Array(await result.zipBlob.arrayBuffer()));
   assert.match(strFromU8(zip['오류_리포트.txt']), /초당 한도: 1건/);
+});
+
+test('결과 없음 리포트에 키·URL 없이 실제 조회값과 원래 소재지를 남긴다', async () => {
+  const address = '경기도 수원시 영통구 영통동 12-3 가동';
+  const result = await runBatch([buildingFile(9)], {
+    template: templateBuf,
+    mapping,
+    runDate: RUN_DATE,
+    readPdf: async () => buildingPageModel(address),
+    bldreg: {
+      mode: 'manual',
+      manualKey: 'TEST-KEY-MUST-NOT-APPEAR',
+      fetchImpl: async () => mockResponse(fixture('title_empty.json')),
+    },
+  });
+  assert.equal(result.report.bldreg.categories.no_result, 1);
+  assert.deepEqual(result.report.bldreg.queries, [
+    {
+      file: '건물시험9',
+      sigunguCd: '41117',
+      bjdongCd: '10500',
+      platGbCd: '0',
+      bun: '0012',
+      ji: '0003',
+      address: '경기도 수원시 영통구 영통동 12-3 가동',
+    },
+  ]);
+  const zip = unzipSync(new Uint8Array(await result.zipBlob.arrayBuffer()));
+  const text = strFromU8(zip['오류_리포트.txt']);
+  assert.match(text, /sigunguCd=41117 bjdongCd=10500 platGbCd=0 bun=0012 ji=0003/);
+  assert.match(text, /경기도 수원시 영통구 영통동 12-3 가동/);
+  assert.ok(!text.includes('serviceKey='), '키/URL 전체를 남기지 않는다');
+  assert.ok(!text.includes('TEST-KEY-MUST-NOT-APPEAR'));
+});
+
+test('부번 0000 재조회 성공은 D열과 비고에 반영된다', async () => {
+  const address = '경기도 수원시 영통구 영통동 12-3 가동';
+  const result = await runBatch([buildingFile(8)], {
+    template: templateBuf,
+    mapping,
+    runDate: RUN_DATE,
+    readPdf: async () => buildingPageModel(address),
+    bldreg: {
+      mode: 'manual',
+      manualKey: 'K',
+      fetchImpl: async (url) => {
+        const parsed = new URL(url);
+        return parsed.searchParams.get('ji') === '0003'
+          ? mockResponse(fixture('title_empty.json'))
+          : mockResponse(fixture('title_single.json'));
+      },
+    },
+  });
+  assert.equal(result.report.bldreg.matched, 1);
+  const zip = unzipSync(new Uint8Array(await result.zipBlob.arrayBuffer()));
+  const xlsxName = Object.keys(zip).find((name) => name.endsWith('.xlsx'));
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(Buffer.from(zip[xlsxName]));
+  const ws = wb.getWorksheet('양식');
+  assert.equal(ws.getCell('D18').value, '2026.02');
+  assert.match(String(ws.getCell('R18').value || ''), /대장 지번 상이\(부번 무시\)/);
 });
 
 test('모의 useAprDay 가 runBatch 를 거쳐 D열 연·월로 기록된다', async () => {

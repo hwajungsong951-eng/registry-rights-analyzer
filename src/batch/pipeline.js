@@ -287,6 +287,16 @@ function buildErrorReport(report) {
     }
     lines.push('');
   }
+  if (report.bldreg && report.bldreg.queries && report.bldreg.queries.length) {
+    lines.push('[건축물대장 조회값]');
+    for (const query of report.bldreg.queries) {
+      lines.push(
+        `- ${query.address} | sigunguCd=${query.sigunguCd} bjdongCd=${query.bjdongCd} ` +
+          `platGbCd=${query.platGbCd} bun=${query.bun} ji=${query.ji}`,
+      );
+    }
+    lines.push('');
+  }
   if (report.failed.length === 0) {
     lines.push('실패한 PDF가 없습니다.');
   } else {
@@ -618,9 +628,10 @@ export async function runBatch(files, options = {}) {
       }
       const values = [...buildingYears.values()];
       const categories = {};
-      for (const info of values) {
-        if (!info.category) continue;
-        categories[info.category] = (categories[info.category] || 0) + 1;
+      const queries = [];
+      for (const [file, info] of buildingYears) {
+        if (info.category) categories[info.category] = (categories[info.category] || 0) + 1;
+        if (info.category === 'no_result' && info.query) queries.push({ file, ...info.query });
       }
       bldregInfo = {
         enabled: true,
@@ -631,6 +642,7 @@ export async function runBatch(files, options = {}) {
         matched: values.filter((info) => info.year).length,
         failed: values.filter((info) => !info.year).length,
         categories,
+        queries,
         keyError: resolution.keyError
           ? {
               message: resolution.keyError.error || AUTH_ERROR_MESSAGE,
@@ -705,6 +717,7 @@ export async function runBatch(files, options = {}) {
         if (info.yearMonth) row.builtYearMonth = info.yearMonth;
         else if (info.year) row.builtYear = Number(info.year);
         if (info.note && row.first) row.remark = appendRemark(row.remark, info.note);
+        if (info.remark && row.first) row.remark = appendRemark(row.remark, info.remark);
       }
     }
   }

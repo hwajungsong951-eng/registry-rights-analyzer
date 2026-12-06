@@ -13,6 +13,8 @@ import {
 
 export const BLDREG_BASE_URL = 'https://apis.data.go.kr/1613000/BldRgstHubService';
 export const BLDREG_OPERATION = 'getBrTitleInfo';
+// data.go.kr 15134735 '건축HUB_건축물대장 총괄표제부 조회'. 표제부와 같은 요청변수를 쓴다.
+export const BLDREG_RECAP_OPERATION = 'getBrRecapTitleInfo';
 export const AUTH_ERROR_MESSAGE = '건축물대장 조회 실패(네트워크/키)';
 export const DAILY_LIMIT_ERROR_MESSAGE = '건축물대장 조회 일일 한도 초과';
 export const PER_SECOND_ERROR_MESSAGE = '건축물대장 조회 초당 한도 초과';
@@ -44,6 +46,25 @@ function errorKindOf(resultCode, resultMsg) {
   if (isDailyLimitFailure(resultCode, resultMsg)) return 'daily_limit';
   if (isAuthFailure(resultCode, resultMsg)) return 'auth';
   return 'api';
+}
+
+function queryOf(request, overrides = {}) {
+  return {
+    sigunguCd: request.sigunguCd,
+    bjdongCd: request.bjdongCd,
+    platGbCd: request.platGbCd,
+    bun: request.bun,
+    ji: overrides.ji == null ? request.ji : overrides.ji,
+    address: request.address,
+  };
+}
+
+function isEmptyResult(parsed) {
+  return Boolean(parsed && parsed.ok && Array.isArray(parsed.items) && parsed.items.length === 0);
+}
+
+function combineRemark(...notes) {
+  return notes.filter(Boolean).join('; ');
 }
 
 /** 조회 결과를 리포트용 원인 코드로 바꾼다. */
@@ -98,6 +119,9 @@ function parseXml(payload) {
   const itemBlocks = [...payload.matchAll(/<item>([\s\S]*?)<\/item>/gi)].map((match) => match[1]);
   let items = itemBlocks.map((block) => ({
     dongNm: tagText(block, 'dongNm'),
+    mainAtchGbCdNm: tagText(block, 'mainAtchGbCdNm'),
+    mainPurpsCdNm: tagText(block, 'mainPurpsCdNm'),
+    totArea: tagText(block, 'totArea'),
     useAprDay: tagText(block, 'useAprDay'),
     platPlc: tagText(block, 'platPlc'),
   }));
@@ -105,6 +129,9 @@ function parseXml(payload) {
     items = [
       {
         dongNm: tagText(payload, 'dongNm'),
+        mainAtchGbCdNm: tagText(payload, 'mainAtchGbCdNm'),
+        mainPurpsCdNm: tagText(payload, 'mainPurpsCdNm'),
+        totArea: tagText(payload, 'totArea'),
         useAprDay: tagText(payload, 'useAprDay'),
         platPlc: tagText(payload, 'platPlc'),
       },
@@ -148,6 +175,30 @@ export function buildBrTitleUrl(params = {}) {
 
 function normalizeDong(value) {
   return safe(value).replace(/\s+/g, '').replace(/^제/, '');
+}
+
+function areaOf(item) {
+  const value = Number(safe(item && item.totArea).replace(/,/g, ''));
+  return Number.isFinite(value) ? value : 0;
+}
+
+/**
+ * 한 지번에 대장이 여러 건이면 주건축물 중 연면적 최대를 쓴다.
+ * 주부속 구분이 없는 예전 응답은 동명 일치 1건으로 폴백한다.
+ */
+function selectBuildingItem(items, dongNm) {
+  if (items.length === 1) return { item: items[0], remark: null };
+  const hasMainField = items.some((item) => safe(item.mainAtchGbCdNm).trim());
+  const mains = items.filter((item) => safe(item.mainAtchGbCdNm).replace(/\s+/g, '').includes('주건축물'));
+  // 주부속 구분이 아예 없는 예전 응답은 연면적 최대로 고른다.
+  const candidates = mains.length ? mains : hasMainField ? [] : items;
+  if (candidates.length) {
+    const selected = candidates.reduce((best, item) => (areaOf(item) > areaOf(best) ? item : best), candidates[0]);
+    return { item: selected, remark: `대장 ${items.length}건 중 주건축물` };
+  }
+  const dong = normalizeDong(dongNm);
+  const matches = dong ? items.filter((item) => normalizeDong(item.dongNm) === dong) : [];
+  return matches.length === 1 ? { item: matches[0], remark: null } : { item: null, remark: null };
 }
 
 /**
@@ -196,8 +247,8 @@ export function parseBrTitle(payload, options = {}) {
       }
     }
 
-    // 일부 API 는 성공 코드를 '0' 으로 준다. '00' 과 함께 정상으로 본다.
-    if (resultCode !== '00' && resultCode !== '0') {
+    // 일부 API 는 성공 코드를 '0' 으로 준다. '03'(NODATA)은 결과 없음으로 본다.
+    if (resultCode !== '00' && resultCode !== '0' && resultCode !== '03') {
       const kind = errorKindOf(resultCode, resultMsg);
       return {
         ok: false,
@@ -208,6 +259,7 @@ export function parseBrTitle(payload, options = {}) {
         year: null,
         yearMonth: null,
         note: NOTE,
+        remark: null,
         authError: kind === 'auth',
         errorKind: kind,
         category:
@@ -228,15 +280,8 @@ export function parseBrTitle(payload, options = {}) {
       };
     }
 
-    let selected = null;
-    if (items.length === 1) {
-      selected = items[0];
-    } else if (items.length > 1) {
-      const dong = normalizeDong(options.dongNm);
-      const matches = dong ? items.filter((item) => normalizeDong(item.dongNm) === dong) : [];
-      if (matches.length === 1) selected = matches[0];
-    }
-
+    const selection = selectBuildingItem(items, options.dongNm);
+    const selected = selection.item;
     const year = selected ? extractUseYear(selected.useAprDay) : '';
     const yearMonth = selected ? extractUseYearMonth(selected.useAprDay) : '';
     const reason = !items.length
@@ -255,6 +300,7 @@ export function parseBrTitle(payload, options = {}) {
       year: year || null,
       yearMonth: yearMonth || null,
       note: year ? null : NOTE,
+      remark: year ? selection.remark : null,
       authError: false,
       errorKind: null,
       reason,
@@ -270,6 +316,7 @@ export function parseBrTitle(payload, options = {}) {
       year: null,
       yearMonth: null,
       note: NOTE,
+      remark: null,
       authError: false,
       errorKind: 'parse',
       reason: 'parse',
@@ -281,8 +328,10 @@ export function parseBrTitle(payload, options = {}) {
 /**
  * fetch 한 곳. 오류 메시지에 URL·키를 넣지 않는다.
  * 23(초당 한도)은 1초 간격으로 최대 2번 더 시도하고, 22(일일 한도)는 재시도하지 않는다.
+ * 네트워크·CORS·HTTP 실패는 2초 뒤 1번 더 시도한다.
  * @param {object} params buildBrTitleUrl 파라미터
- * @param {{fetchImpl?:Function, sleepImpl?:Function, retryDelayMs?:number}} [options]
+ * @param {{fetchImpl?:Function, sleepImpl?:Function, retryDelayMs?:number,
+ *   networkRetryDelayMs?:number}} [options]
  */
 export async function fetchBrTitle(params, options = {}) {
   const fetchImpl = options.fetchImpl || (typeof globalThis.fetch === 'function' ? globalThis.fetch : null);
@@ -296,6 +345,7 @@ export async function fetchBrTitle(params, options = {}) {
     year: null,
     yearMonth: null,
     note: NOTE,
+    remark: null,
     authError: false,
     errorKind,
     reason: errorKind,
@@ -326,11 +376,21 @@ export async function fetchBrTitle(params, options = {}) {
   };
 
   // 23(초당 한도)만 1초 간격으로 최대 2번 더 시도한다. 22(일일 한도)는 재시도하지 않는다.
-  let parsed = null;
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    parsed = await requestOnce();
-    if (!parsed || parsed.errorKind !== 'per_second' || attempt === 2) return parsed;
-    await sleep(options.retryDelayMs == null ? 1000 : options.retryDelayMs);
+  const withPerSecondRetry = async () => {
+    let parsed = null;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      parsed = await requestOnce();
+      if (!parsed || parsed.errorKind !== 'per_second' || attempt === 2) return parsed;
+      await sleep(options.retryDelayMs == null ? 1000 : options.retryDelayMs);
+    }
+    return parsed;
+  };
+
+  let parsed = await withPerSecondRetry();
+  // 네트워크·CORS·HTTP 실패는 2초 뒤 1번만 더 시도한다.
+  if (parsed && (parsed.errorKind === 'network' || parsed.errorKind === 'http')) {
+    await sleep(options.networkRetryDelayMs == null ? 2000 : options.networkRetryDelayMs);
+    parsed = await withPerSecondRetry();
   }
   return parsed;
 }
@@ -341,7 +401,8 @@ export async function fetchBrTitle(params, options = {}) {
  * 23(초당 한도)은 해당 건만 1초 간격으로 3회 시도하고, 실패해도 다음 건은 계속한다.
  * @param {object[]} docs analyzeDoc 결과
  * @param {{mode?:string, manualKey?:string, serviceKey?:string, enabled?:boolean,
- *   fetchImpl?:Function, sleepImpl?:Function, retryDelayMs?:number, concurrency?:number}} [options]
+ *   fetchImpl?:Function, sleepImpl?:Function, retryDelayMs?:number,
+ *   networkRetryDelayMs?:number, concurrency?:number}} [options]
  * @returns {Promise<{results:Map<string,object>, keyError:object|null, requests:number,
  *   called:number, mode:string}>}
  */
@@ -379,12 +440,18 @@ export async function resolveBuildingYears(docs, options = {}) {
       });
       continue;
     }
+    const parcel = parcelToApi(address);
     requests.push({
       file: doc.file,
+      type: doc.type,
       address,
       code: match.code,
+      sigunguCd: match.sigunguCd || match.code.slice(0, 5),
+      bjdongCd: match.bjdongCd || match.code.slice(5, 10),
       dongNm: extractDongName(address),
-      ...parcelToApi(address),
+      platGbCd: parcel.platGbCd || '0',
+      bun: pad4(parcel.bun || '0'),
+      ji: pad4(parcel.ji || '0'),
     });
   }
 
@@ -416,18 +483,73 @@ export async function resolveBuildingYears(docs, options = {}) {
     return { results, keyError, requests: requests.length, called: 0, mode: selection.mode };
   }
 
+  const fetchOptions = {
+    fetchImpl: options.fetchImpl,
+    sleepImpl: options.sleepImpl,
+    retryDelayMs: options.retryDelayMs,
+    networkRetryDelayMs: options.networkRetryDelayMs,
+  };
+  const requestTitle = (request, overrides = {}) =>
+    fetchBrTitle({ ...request, ...overrides, serviceKey: selection.key }, fetchOptions);
+
+  // 결과 없음이면 ① 부번 0000 재조회, ② 집합건물이면 총괄표제부를 한 번 더 본다.
+  const resolveRequest = async (request) => {
+    const originalQuery = queryOf(request);
+    let parsed = await requestTitle(request);
+    let query = originalQuery;
+    let fallback = null;
+    if (parsed && parsed.year) {
+      return { ...parsed, query, remark: parsed.remark || null, fallback };
+    }
+    if (!isEmptyResult(parsed)) {
+      return { ...parsed, query, remark: parsed.remark || null, fallback };
+    }
+
+    if (request.ji !== '0000') {
+      fallback = 'ji0000';
+      const retried = await requestTitle(request, { ji: '0000' });
+      query = queryOf(request, { ji: '0000' });
+      if (retried && retried.year) {
+        return {
+          ...retried,
+          query,
+          remark: combineRemark('대장 지번 상이(부번 무시)', retried.remark),
+          fallback,
+        };
+      }
+      if (!isEmptyResult(retried)) {
+        return { ...retried, query, remark: retried.remark || null, fallback };
+      }
+      parsed = retried || parsed;
+      query = originalQuery;
+    }
+
+    if (request.type === '집합건물') {
+      fallback = 'recap';
+      const recap = await requestTitle(request, { operation: BLDREG_RECAP_OPERATION });
+      query = queryOf(request);
+      if (recap && recap.year) {
+        return {
+          ...recap,
+          query,
+          remark: combineRemark('총괄표제부 기준', recap.remark),
+          fallback,
+        };
+      }
+      if (!isEmptyResult(recap)) {
+        return { ...recap, query, remark: recap.remark || null, fallback };
+      }
+      parsed = recap || parsed;
+      query = originalQuery;
+    }
+
+    return { ...parsed, query: originalQuery, remark: parsed.remark || null, fallback };
+  };
+
   const { results: fetched, keyError } = await mapLimit(
     requests,
     Math.max(1, Math.min(3, options.concurrency || 3)),
-    (request) =>
-      fetchBrTitle(
-        { ...request, serviceKey: selection.key },
-        {
-          fetchImpl: options.fetchImpl,
-          sleepImpl: options.sleepImpl,
-          retryDelayMs: options.retryDelayMs,
-        },
-      ),
+    resolveRequest,
     // 22(일일 한도)만 남은 호출을 멈춘다. 23(초당 한도)은 해당 건만 실패하고 계속한다.
     (result) => Boolean(result && (result.authError || result.errorKind === 'daily_limit')),
   );
@@ -441,6 +563,9 @@ export async function resolveBuildingYears(docs, options = {}) {
         note: null,
         warning: null,
         category: null,
+        remark: parsed.remark || null,
+        query: parsed.query || queryOf(request),
+        fallback: parsed.fallback || null,
       });
       return;
     }
@@ -459,6 +584,9 @@ export async function resolveBuildingYears(docs, options = {}) {
       error: parsed.error || (keyError && keyError.error) || null,
       errorKind: parsed.errorKind || (keyError && keyError.errorKind) || null,
       reason: parsed.reason || null,
+      remark: parsed.remark || null,
+      query: parsed.query || queryOf(request),
+      fallback: parsed.fallback || null,
       skipped: Boolean(parsed.skipped) || (!fetched[index] && Boolean(keyError)),
     });
   });
