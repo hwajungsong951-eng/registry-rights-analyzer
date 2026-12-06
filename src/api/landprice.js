@@ -2,7 +2,7 @@
 // 인증키는 빌드 시 주입된 내장 키 또는 화면에서 직접 입력한 키(메모리)만 쓴다.
 import { pnuFromAddress } from './bjd.js';
 import { mapLimit } from './concurrency.js';
-import { encodeKeyParam, isAuthFailure, selectKey } from './key.js';
+import { encodeKeyParam, isAuthFailure, isQuotaFailure, selectKey } from './key.js';
 
 export const VWORLD_LAND_PRICE_URL = 'https://api.vworld.kr/ned/data/getIndvdLandPriceAttr';
 export const LAND_PRICE_NOTE = '공시지가 확인 필요';
@@ -86,14 +86,15 @@ export function parseLandPrice(payload, options = {}) {
                 },
               ]
             : [];
-        if (authFailure(resultCode, resultMsg)) {
+        if (authFailure(resultCode, resultMsg) || isQuotaFailure(resultCode, resultMsg)) {
           return {
             ok: false,
             price: null,
             year: null,
             resultCode,
             resultMsg,
-            authError: true,
+            authError: authFailure(resultCode, resultMsg),
+            errorKind: authFailure(resultCode, resultMsg) ? 'auth' : 'quota',
             error: LAND_PRICE_ERROR_MESSAGE,
             note: LAND_PRICE_NOTE,
           };
@@ -135,14 +136,16 @@ export function parseLandPrice(payload, options = {}) {
             : ''
           : root.resultMsg,
     );
-    if (authFailure(resultCode, resultMsg)) {
+    if (authFailure(resultCode, resultMsg) || isQuotaFailure(resultCode, resultMsg)) {
+      const auth = authFailure(resultCode, resultMsg);
       return {
         ok: false,
         price: null,
         year: null,
         resultCode,
         resultMsg,
-        authError: true,
+        authError: auth,
+        errorKind: auth ? 'auth' : 'quota',
         error: LAND_PRICE_ERROR_MESSAGE,
         note: LAND_PRICE_NOTE,
       };
@@ -171,6 +174,7 @@ export function parseLandPrice(payload, options = {}) {
       resultCode: '',
       resultMsg: '',
       authError: false,
+      errorKind: 'parse',
       error: LAND_PRICE_ERROR_MESSAGE,
       note: LAND_PRICE_NOTE,
     };
@@ -368,17 +372,23 @@ export async function resolveLandPrices(docs, options = {}) {
           }),
         );
       } catch {
-        return { price: null, note: LAND_PRICE_NOTE, error: LAND_PRICE_ERROR_MESSAGE };
+        return { price: null, note: LAND_PRICE_NOTE, errorKind: 'network', error: LAND_PRICE_ERROR_MESSAGE };
       }
       const parsed = parseLandPrice(payload, { year });
-      if (parsed.authError) return parsed;
+      if (parsed.authError || parsed.errorKind === 'quota' || parsed.errorKind === 'parse') return parsed;
       if (parsed.price != null) {
         const result = { ...parsed, pnu: request.pnu, price: parsed.price, year: parsed.year || year };
         cache.set(request.pnu, result);
         return result;
       }
     }
-    return { price: null, note: LAND_PRICE_NOTE, year: null };
+    return {
+      price: null,
+      note: LAND_PRICE_NOTE,
+      year: null,
+      errorKind: null,
+      error: null,
+    };
   };
 
   const { results: fetched, keyError } = await mapLimit(
@@ -404,6 +414,7 @@ export async function resolveLandPrices(docs, options = {}) {
             year: null,
             note: LAND_PRICE_NOTE,
             warning: null,
+            errorKind: parsed.errorKind || null,
             error: parsed.error || null,
             skipped: Boolean(parsed.skipped),
           },

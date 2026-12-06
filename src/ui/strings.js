@@ -1,5 +1,6 @@
 // UI 문구는 이 파일에만 둔다 (AGENTS.md §1-7).
 import { TEMPLATE_STRUCTURE_MESSAGE } from '../excel/mapping.js';
+import { BLDREG_CATEGORY_LABELS } from '../api/bldreg.js';
 import { LAND_USE_BASIS } from '../api/landuse.js';
 import { MAX_PDF } from '../limits.js';
 
@@ -31,6 +32,8 @@ export const strings = {
   bldregSkipped: '건축년도 API를 호출하지 않고 계속합니다.',
   bldregBasis: '사용승인일(연·월) 기준',
   bldregError: '건축물대장 조회 실패(네트워크/키) — D열은 공란으로 두고 계속합니다.',
+  bldregCategoryLabels: BLDREG_CATEGORY_LABELS,
+  bldregCategoryLine: (label, count) => `건축물대장: ${label} ${count}건 — D열은 공란입니다.`,
 
   // 토지 공시지가(vworld, 선택)
   landPriceSectionTitle: '토지 공시지가 (선택, 기본 호출 안 함)',
@@ -65,6 +68,15 @@ export const strings = {
   apiBuiltinAvailable: '내장 키 사용 가능',
   apiBuiltinUnavailable: '내장 키 없음 — .env.local 에 키를 넣고 다시 빌드해야 선택할 수 있습니다.',
   apiKeyMemoryOnly: '직접 입력한 키는 메모리에만 두고 새로고침하면 사라집니다.',
+  apiTestTitle: 'API 연결 시험',
+  apiTestButton: 'API 연결 시험',
+  apiTestRunning: '연결 시험 중…',
+  apiTestConfirm: '테스트 주소 1건이 공공 API 서버로 전송됩니다. 계속할까요?',
+  apiTestNote: '키 값과 응답 원문은 표시하지 않습니다.',
+  apiTestOk: '성공',
+  apiTestFail: '실패',
+  apiTestOff: '사용 안 함',
+  apiTestLine: (name, status, label) => `${name}: ${status}${label ? ` · ${label}` : ''}`,
 
   // P7 일괄 처리·리포트
   batchSectionTitle: '3. 일괄 처리 (PDF 여러 개 → 시트별 xlsx ZIP)',

@@ -422,7 +422,7 @@ export function groupFiles(extractions, options = {}) {
 
       // P8: 건축년도 코드 매칭 실패(W23)를 리포트 코드로 남긴다.
       if ((doc.warnings || []).includes('W23')) {
-        addWarning(bag, file, 'W23', '건축년도 확인 필요');
+        addWarning(bag, file, 'W23', '주소→법정동 코드 매칭 실패');
       }
 
       // P9 보완: 회전 페이지·곡선 경로는 판독 확인이 필요하다.

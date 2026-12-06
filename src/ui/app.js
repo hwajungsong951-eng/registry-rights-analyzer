@@ -8,6 +8,8 @@ import { offlineBinaryDataFactoryClass } from '../pdf/offline-assets.js';
 import { getSheetNames, readWorkbook } from '../excel/reader.js';
 import { runBatch } from '../batch/pipeline.js';
 import { hasBuiltinKey as bldregHasBuiltin } from '../api/bldreg.js';
+import { runConnectionTest } from '../api/connection-test.js';
+import { defaultApiMode } from '../api/key.js';
 import { hasBuiltinKey as landPriceHasBuiltin } from '../api/landprice.js';
 import { downloadBlob, renderReport } from './report.js';
 
@@ -73,6 +75,9 @@ export function initApp(doc = document) {
   const cancelButton = doc.getElementById('batch-cancel');
   const batchStatus = doc.getElementById('batch-status');
   const reportOutput = doc.getElementById('batch-report');
+  const apiTestButton = doc.getElementById('api-test');
+  const apiTestStatus = doc.getElementById('api-test-status');
+  const apiTestResult = doc.getElementById('api-test-result');
 
   const defaultTemplate = base64ToBytes(templateBase64);
   const state = {
@@ -88,9 +93,9 @@ export function initApp(doc = document) {
     masked: true,
     controller: null,
     running: false,
-    bldregMode: bldregHasBuiltin ? 'builtin' : 'off',
+    bldregMode: defaultApiMode(bldregHasBuiltin),
     serviceKey: '',
-    landPriceMode: landPriceHasBuiltin ? 'builtin' : 'off',
+    landPriceMode: defaultApiMode(landPriceHasBuiltin),
     landUseEnabled: true,
     vworldKey: '',
     vworldDomain: 'localhost',
@@ -262,6 +267,52 @@ export function initApp(doc = document) {
       setRunning(false);
     }
   };
+
+  const runApiTest = async () => {
+    if (!apiTestButton || apiTestButton.disabled) return;
+    const bldreg = { mode: state.bldregMode, manualKey: state.serviceKey };
+    const landPrice = {
+      mode: state.landPriceMode,
+      manualKey: state.vworldKey,
+      domain: state.vworldDomain.trim() || 'localhost',
+    };
+    // 용도지역은 공시지가와 같은 vworld 키를 쓴다.
+    const landUse =
+      state.landUseEnabled && landPrice.mode !== 'off'
+        ? { mode: landPrice.mode, manualKey: state.vworldKey, domain: landPrice.domain }
+        : { mode: 'off' };
+    if ((bldreg.mode !== 'off' || landPrice.mode !== 'off') && !window.confirm(strings.apiTestConfirm)) {
+      return;
+    }
+    apiTestButton.disabled = true;
+    if (apiTestStatus) {
+      apiTestStatus.classList.remove('error');
+      apiTestStatus.textContent = strings.apiTestRunning;
+    }
+    if (apiTestResult) apiTestResult.replaceChildren();
+    try {
+      const { results } = await runConnectionTest({ bldreg, landPrice, landUse });
+      if (apiTestResult) {
+        for (const item of results) {
+          const status =
+            item.ok === true ? strings.apiTestOk : item.ok === false ? strings.apiTestFail : strings.apiTestOff;
+          const label =
+            item.ok === false ? strings.bldregCategoryLabels[item.category] || item.category : '';
+          const row = doc.createElement('div');
+          row.className = item.ok === true ? 'status ok' : item.ok === false ? 'report-error' : 'status';
+          row.textContent = strings.apiTestLine(item.name, status, label);
+          apiTestResult.append(row);
+        }
+      }
+      if (apiTestStatus) apiTestStatus.textContent = strings.apiTestNote;
+    } catch (error) {
+      if (apiTestStatus) showError(apiTestStatus, error);
+    } finally {
+      apiTestButton.disabled = false;
+    }
+  };
+
+  if (apiTestButton) apiTestButton.addEventListener('click', runApiTest);
 
   if (pdfInput) {
     pdfInput.addEventListener('change', () => {

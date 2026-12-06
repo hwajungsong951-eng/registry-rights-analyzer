@@ -110,8 +110,15 @@ export function buildLandUseUrl(params = {}) {
 
 /** vworld 오류를 인증/도메인/일일한도/네트워크/파라미터로 나눈다. */
 export function classifyLandUseError(resultCode, resultMsg) {
-  const text = `${safe(resultCode)} ${safe(resultMsg)}`.toUpperCase().replace(/[^A-Z0-9가-힣]/g, '');
-  if (/LIMITNUMBEROFSERVICEREQUESTSEXCEEDS|DAILYLIMIT|QUOTA|일일.{0,4}한도|요청.{0,4}한도/.test(text)) {
+  const code = safe(resultCode).trim();
+  const text = `${code} ${safe(resultMsg)}`.toUpperCase().replace(/[^A-Z0-9가-힣]/g, '');
+  if (
+    code === '22' ||
+    code === '23' ||
+    /LIMITEDNUMBEROFSERVICEREQUESTS|LIMITNUMBEROFSERVICEREQUESTS|DAILYLIMIT|QUOTA|일일.{0,4}한도|요청.{0,4}한도/.test(
+      text,
+    )
+  ) {
     return 'daily_limit';
   }
   if (/INVALIDDOMAIN|INCORRECTDOMAIN|등록되지않은도메인|도메인.{0,8}(오류|다름|일치)/.test(text)) {

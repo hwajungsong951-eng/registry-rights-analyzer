@@ -2,13 +2,13 @@
 import { build } from 'esbuild';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { KOREAN_CMAP_FILES, STANDARD_FONT_FILES } from '../src/pdf/cmap.js';
 import { assertModernApis } from './modern-apis.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const srcHtml = path.join(root, 'src', 'index.html');
-const outFile = path.join(root, 'dist', '권리분석.html');
+const defaultOutFile = path.join(root, 'dist', '권리분석.html');
 const compatFile = path.join(root, 'src', 'pdf', 'compat.js');
 const pdfjsDir = path.join(root, 'node_modules', 'pdfjs-dist');
 
@@ -100,12 +100,13 @@ async function loadEnvLocal() {
   return env;
 }
 
-async function main() {
+export async function buildApp(options = {}) {
   const compatSource = await fs.readFile(compatFile, 'utf8');
   if (!compatSource.includes(COMPAT_START) || !compatSource.includes(COMPAT_END)) {
     throw new Error('compat.js 에 __COMPAT_START__/__COMPAT_END__ 표시가 필요합니다.');
   }
-  const env = await loadEnvLocal();
+  const env = options.env || (await loadEnvLocal());
+  const outFile = options.outFile || defaultOutFile;
 
   const cmaps = await readBase64Map(path.join(pdfjsDir, 'cmaps'), KOREAN_CMAP_FILES);
   const fonts = await readBase64Map(path.join(pdfjsDir, 'standard_fonts'), STANDARD_FONT_FILES);
@@ -125,7 +126,7 @@ async function main() {
       // 용도지역도 같은 vworld 키를 쓴다. 별도 키가 있으면 LANDUSE_KEY 가 우선한다.
       __LANDUSE_KEY__: JSON.stringify(env.LANDUSE_KEY || env.LANDPRICE_KEY || ''),
     },
-    outfile: path.join(root, 'dist', 'bundle.js'),
+    outfile: options.bundleOutFile || path.join(path.dirname(outFile), 'bundle.js'),
     write: false,
     minify: true,
     legalComments: 'inline',
@@ -163,10 +164,12 @@ async function main() {
 
   const usedApis = assertModernApis(html, compatSource);
 
-  await fs.rm(path.join(root, 'dist'), { recursive: true, force: true });
-  await fs.mkdir(path.join(root, 'dist'), { recursive: true });
+  const outDir = path.dirname(outFile);
+  await fs.rm(outDir, { recursive: true, force: true });
+  await fs.mkdir(outDir, { recursive: true });
   await fs.writeFile(outFile, html, 'utf8');
 
+  if (options.quiet) return { html, outFile };
   const kb = (n) => (n / 1024).toFixed(0) + ' KB';
   const jsBytes = Buffer.byteLength(js, 'utf8');
   const htmlBytes = Buffer.byteLength(html, 'utf8');
@@ -180,9 +183,12 @@ async function main() {
     `  내장 키: 건축물대장 ${env.BLDREG_KEY ? '있음' : '없음'}, 공시지가/용도지역 ${env.LANDPRICE_KEY || env.LANDUSE_KEY ? '있음' : '없음'}`,
   );
   console.log(`  폴리필 적용 API: ${usedApis.join(', ')}`);
+  return { html, outFile };
 }
 
-main().catch((error) => {
-  console.error(error);
-  process.exit(1);
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  buildApp().catch((error) => {
+    console.error(error);
+    process.exit(1);
+  });
+}

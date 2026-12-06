@@ -9,7 +9,7 @@ import { parseDoc } from '../parse/doc.js';
 import { buildStrikeContext } from '../domain/strike.js';
 import { analyzeDoc } from '../domain/semantic.js';
 import { applyManualAssignments, groupFiles } from '../domain/grouping.js';
-import { AUTH_ERROR_MESSAGE, resolveBuildingYears } from '../api/bldreg.js';
+import { AUTH_ERROR_MESSAGE, BLDREG_CATEGORY_LABELS, resolveBuildingYears } from '../api/bldreg.js';
 import { keyMode } from '../api/key.js';
 import { LAND_PRICE_ERROR_MESSAGE, resolveLandPrices } from '../api/landprice.js';
 import { LAND_USE_ERROR_MESSAGE, LAND_USE_NOTE, landUseKey, resolveLandUses } from '../api/landuse.js';
@@ -278,6 +278,14 @@ function buildErrorReport(report) {
   ];
   if (report.template.error) {
     lines.push(`[양식 E07] ${report.template.error.message}`, '');
+  }
+  if (report.bldreg && report.bldreg.categories && Object.keys(report.bldreg.categories).length) {
+    lines.push('[건축물대장]');
+    for (const [category, count] of Object.entries(report.bldreg.categories)) {
+      if (!count) continue;
+      lines.push(`- ${BLDREG_CATEGORY_LABELS[category] || category}: ${count}건`);
+    }
+    lines.push('');
   }
   if (report.failed.length === 0) {
     lines.push('실패한 PDF가 없습니다.');
@@ -592,7 +600,10 @@ export async function runBatch(files, options = {}) {
     item.doc || { file: item.record.file, status: 'FAILED', code: (item.record.codes || ['E99'])[0] },
   );
 
-  let bldregInfo = { enabled: false };
+  const buildingDocs = docs.filter((doc) => doc && (doc.type === '건물' || doc.type === '집합건물'));
+  let bldregInfo = buildingDocs.length
+    ? { enabled: false, mode: 'off', categories: { off: buildingDocs.length } }
+    : { enabled: false, mode: 'off', categories: {} };
   let buildingYears = null;
   const bldregMode = keyMode(options.bldreg);
   if (bldregMode !== 'off') {
@@ -606,6 +617,11 @@ export async function runBatch(files, options = {}) {
         if (doc && Array.isArray(doc.warnings) && !doc.warnings.includes('W23')) doc.warnings.push('W23');
       }
       const values = [...buildingYears.values()];
+      const categories = {};
+      for (const info of values) {
+        if (!info.category) continue;
+        categories[info.category] = (categories[info.category] || 0) + 1;
+      }
       bldregInfo = {
         enabled: true,
         mode: resolution.mode || bldregMode,
@@ -614,7 +630,13 @@ export async function runBatch(files, options = {}) {
         called: resolution.called,
         matched: values.filter((info) => info.year).length,
         failed: values.filter((info) => !info.year).length,
-        keyError: resolution.keyError ? { message: resolution.keyError.error || AUTH_ERROR_MESSAGE } : null,
+        categories,
+        keyError: resolution.keyError
+          ? {
+              message: resolution.keyError.error || AUTH_ERROR_MESSAGE,
+              kind: resolution.keyError.category || 'auth',
+            }
+          : null,
       };
     } catch {
       bldregInfo = {
@@ -623,8 +645,9 @@ export async function runBatch(files, options = {}) {
         requests: 0,
         called: 0,
         matched: 0,
-        failed: 0,
-        keyError: { message: AUTH_ERROR_MESSAGE },
+        failed: buildingDocs.length,
+        categories: { network: buildingDocs.length },
+        keyError: { message: AUTH_ERROR_MESSAGE, kind: 'network' },
       };
     }
   }

@@ -38,6 +38,51 @@ const file = (name) => ({ name, data: new Uint8Array(fs.readFileSync(path.join(p
 
 const fixture = (name) => JSON.parse(fs.readFileSync(path.join(apiDir, name), 'utf8'));
 const mockResponse = (payload) => ({ ok: true, text: async () => JSON.stringify(payload) });
+const httpResponse = (status, payload) => ({
+  ok: status >= 200 && status < 300,
+  status,
+  text: async () => (typeof payload === 'string' ? payload : JSON.stringify(payload)),
+});
+
+const modelDir = path.join(root, 'fixtures', 'pagemodel');
+const F02_MODEL = JSON.parse(
+  fs.readFileSync(path.join(modelDir, fs.readdirSync(modelDir).find((name) => name.startsWith('F02'))), 'utf8'),
+);
+
+/** F02 건물 PageModel 의 소재지만 실제 법정동 + 가짜 지번으로 바꾼다. */
+function buildingPageModel(address) {
+  const tokens = address.split(/\s+/);
+  const replace = new Map([
+    ['가상도', tokens[0]],
+    ['시험군', tokens[1]],
+    ['시험읍', tokens[2]],
+    ['샘플리', tokens[3]],
+    ['77-1', tokens[4]],
+  ]);
+  const model = structuredClone(F02_MODEL);
+  for (const page of model.pages) {
+    page.words = page.words
+      .filter((word) => word[5] < 30)
+      .map((word) => ({
+        text: replace.has(word[0]) ? replace.get(word[0]) : word[0],
+        x0: word[1],
+        top: word[2],
+        x1: word[3],
+        bottom: word[4],
+        size: word[5],
+      }));
+    page.vsegs = page.vsegs.map(([x, top, bottom]) => ({ x, top, bottom }));
+    page.hsegs = page.hsegs.map(([x0, x1, y, color, lineWidth]) => ({ x0, x1, y, color, lineWidth }));
+    page.images = (page.images || []).map(([x0, top, x1, bottom]) => ({ x0, top, x1, bottom }));
+  }
+  return model;
+}
+
+const BUILDING_ADDRESS = '경기도 수원시 영통구 영통동 1 가동';
+const buildingFile = (no = 1) => ({
+  name: `건물시험${no}.pdf`,
+  data: new Uint8Array([0x25, 0x50, 0x44, 0x46, no]),
+});
 
 test('address_to_bjd 18건과 legal_dong_code.split 이 bjd_match.py 와 같은 결과', () => {
   for (const item of unitCases.address_to_bjd) {
@@ -185,6 +230,181 @@ test('resolveBuildingYears: 키 오류면 남은 호출을 중단하고 계속 �
   assert.equal(resolved.results.get('F1').year, null);
 });
 
+test('건축물대장 오류를 원인별로 분류: HTTP 403 키 오류·일일 한도·결과 없음·네트워크·파싱', async () => {
+  const authEnvelope = {
+    OpenAPI_ServiceResponse: {
+      cmmMsgHeader: {
+        errMsg: 'SERVICE_KEY_IS_NOT_REGISTERED_ERROR',
+        returnAuthMsg: '등록되지 않은 서비스키',
+        returnReasonCode: '30',
+      },
+    },
+  };
+  const quotaEnvelope = {
+    OpenAPI_ServiceResponse: {
+      cmmMsgHeader: {
+        errMsg: 'LIMITED_NUMBER_OF_SERVICE_REQUESTS_EXCEEDS_ERROR',
+        returnAuthMsg: '일일 트래픽 초과',
+        returnReasonCode: '22',
+      },
+    },
+  };
+
+  const auth = parseBrTitle(authEnvelope);
+  assert.equal(auth.ok, false);
+  assert.equal(auth.authError, true);
+  assert.equal(auth.errorKind, 'auth');
+  assert.equal(auth.resultCode, '30');
+
+  const quota = parseBrTitle(quotaEnvelope);
+  assert.equal(quota.ok, false);
+  assert.equal(quota.authError, false);
+  assert.equal(quota.errorKind, 'quota');
+
+  const xmlAuth = parseBrTitle(
+    '<OpenAPI_ServiceResponse><cmmMsgHeader>' +
+      '<errMsg>SERVICE_KEY_IS_NOT_REGISTERED_ERROR</errMsg>' +
+      '<returnReasonCode>30</returnReasonCode>' +
+      '</cmmMsgHeader></OpenAPI_ServiceResponse>',
+  );
+  assert.equal(xmlAuth.authError, true);
+  assert.equal(xmlAuth.errorKind, 'auth');
+
+  const fetchedAuth = await fetchBrTitle(
+    { serviceKey: 'bad' },
+    { fetchImpl: async () => httpResponse(403, authEnvelope) },
+  );
+  assert.equal(fetchedAuth.authError, true);
+  assert.equal(fetchedAuth.errorKind, 'auth');
+
+  const parsedFailure = parseBrTitle('{not-json');
+  assert.equal(parsedFailure.ok, false);
+  assert.equal(parsedFailure.errorKind, 'parse');
+
+  const successCodeZero = parseBrTitle({
+    response: {
+      header: { resultCode: '0', resultMsg: 'OK' },
+      body: { items: { item: { useAprDay: '20200101' } } },
+    },
+  });
+  assert.equal(successCodeZero.year, '2020');
+
+  const docs = [1, 2, 3, 4, 5].map((n) => ({
+    file: `F${n}`,
+    type: '건물',
+    properties: [{ kind: 'building', address: `경기도 수원시 영통구 영통동 ${n}` }],
+  }));
+  let calls = 0;
+  const authResolved = await resolveBuildingYears(docs, {
+    serviceKey: 'bad',
+    fetchImpl: async () => {
+      calls += 1;
+      return httpResponse(403, authEnvelope);
+    },
+  });
+  assert.equal(authResolved.keyError.category, 'auth');
+  assert.ok(calls <= 3, `키 오류 뒤 호출 ${calls}`);
+
+  const quotaResolved = await resolveBuildingYears([docs[0]], {
+    serviceKey: 'quota',
+    fetchImpl: async () => httpResponse(403, quotaEnvelope),
+  });
+  assert.equal(quotaResolved.keyError.category, 'daily_limit');
+  assert.equal(quotaResolved.results.get('F1').category, 'daily_limit');
+
+  const noResult = await resolveBuildingYears([docs[0]], {
+    serviceKey: 'ok',
+    fetchImpl: async () => mockResponse(fixture('title_empty.json')),
+  });
+  assert.equal(noResult.results.get('F1').category, 'no_result');
+
+  const network = await resolveBuildingYears([docs[0]], {
+    serviceKey: 'ok',
+    fetchImpl: async () => {
+      throw new Error('network');
+    },
+  });
+  assert.equal(network.results.get('F1').category, 'network');
+
+  const parse = await resolveBuildingYears([docs[0]], {
+    serviceKey: 'ok',
+    fetchImpl: async () => httpResponse(200, '{not-json'),
+  });
+  assert.equal(parse.results.get('F1').category, 'parse');
+});
+
+test('모의 useAprDay 가 runBatch 를 거쳐 D열 연·월로 기록된다', async () => {
+  const result = await runBatch([buildingFile()], {
+    template: templateBuf,
+    mapping,
+    runDate: RUN_DATE,
+    readPdf: async () => buildingPageModel(BUILDING_ADDRESS),
+    bldreg: {
+      mode: 'manual',
+      manualKey: 'test-key',
+      fetchImpl: async () => mockResponse(fixture('title_single.json')),
+    },
+  });
+  assert.equal(result.report.bldreg.matched, 1);
+  assert.equal(result.report.bldreg.categories.auth, undefined);
+  const zip = unzipSync(new Uint8Array(await result.zipBlob.arrayBuffer()));
+  const xlsxName = Object.keys(zip).find((name) => name.endsWith('.xlsx'));
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(Buffer.from(zip[xlsxName]));
+  assert.equal(wb.getWorksheet('양식').getCell('D18').value, '2026.02');
+});
+
+test('건축물대장 키 오류는 리포트에 키 오류로, 결과 없음은 결과 없음으로 남는다', async () => {
+  const authEnvelope = {
+    OpenAPI_ServiceResponse: {
+      cmmMsgHeader: {
+        errMsg: 'SERVICE_KEY_IS_NOT_REGISTERED_ERROR',
+        returnAuthMsg: '등록되지 않은 서비스키',
+        returnReasonCode: '30',
+      },
+    },
+  };
+  const auth = await runBatch([buildingFile(1)], {
+    template: templateBuf,
+    mapping,
+    runDate: RUN_DATE,
+    readPdf: async () => buildingPageModel(BUILDING_ADDRESS),
+    bldreg: {
+      mode: 'manual',
+      manualKey: 'bad',
+      fetchImpl: async () => httpResponse(403, authEnvelope),
+    },
+  });
+  assert.equal(auth.report.bldreg.categories.auth, 1);
+  assert.equal(auth.report.bldreg.keyError.kind, 'auth');
+  const authZip = unzipSync(new Uint8Array(await auth.zipBlob.arrayBuffer()));
+  assert.match(strFromU8(authZip['오류_리포트.txt']), /\[건축물대장\][\s\S]*키 오류: 1건/);
+
+  const empty = await runBatch([buildingFile(2)], {
+    template: templateBuf,
+    mapping,
+    runDate: RUN_DATE,
+    readPdf: async () => buildingPageModel(BUILDING_ADDRESS),
+    bldreg: {
+      mode: 'manual',
+      manualKey: 'ok',
+      fetchImpl: async () => mockResponse(fixture('title_empty.json')),
+    },
+  });
+  assert.equal(empty.report.bldreg.categories.no_result, 1);
+  assert.equal(empty.report.bldreg.keyError, null);
+
+  const missing = await runBatch([buildingFile(3)], {
+    template: templateBuf,
+    mapping,
+    runDate: RUN_DATE,
+    readPdf: async () => buildingPageModel(BUILDING_ADDRESS),
+    bldreg: { mode: 'manual', manualKey: '' },
+  });
+  assert.equal(missing.report.bldreg.categories.key_missing, 1);
+  assert.equal(missing.report.bldreg.keyError.kind, 'key_missing');
+});
+
 test('기본 설정에서 P7 8개 PDF 전체 처리 중 fetch 호출 0회(코드표 fetch 포함)', async () => {
   const original = globalThis.fetch;
   let calls = 0;
@@ -201,6 +421,7 @@ test('기본 설정에서 P7 8개 PDF 전체 처리 중 fetch 호출 0회(코드
     });
     assert.equal(calls, 0, '기본 설정에서 fetch 가 호출되면 안 된다.');
     assert.equal(result.report.bldreg.enabled, false);
+    assert.equal(result.report.bldreg.categories.off, 4, '건물·집합건물 4건은 키 없음(사용 안 함)');
   } finally {
     globalThis.fetch = original;
   }
@@ -227,6 +448,7 @@ test('건축년도 활성 + 지번 매칭 실패 → W23, D 공란, 비고, API 
   assert.ok(report.files[key].codes.includes('W23'));
   assert.equal(report.bldreg.enabled, true);
   assert.equal(report.bldreg.called, 0);
+  assert.equal(report.bldreg.categories.address, 1);
 
   const zip = unzipSync(new Uint8Array(await zipBlob.arrayBuffer()));
   const xlsxName = Object.keys(zip).find((name) => name.endsWith('.xlsx'));

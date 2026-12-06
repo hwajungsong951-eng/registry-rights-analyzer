@@ -127,6 +127,20 @@ export function renderReport(container, report, options = {}) {
   if (report.bldreg && report.bldreg.enabled) {
     container.append(el('span', { className: 'badge accent', textContent: strings.bldregBasis }));
   }
+  if (report.bldreg && report.bldreg.categories) {
+    const order = ['off', 'key_missing', 'auth', 'daily_limit', 'no_result', 'network', 'parse', 'address'];
+    for (const category of order) {
+      const count = report.bldreg.categories[category];
+      if (!count) continue;
+      const label = strings.bldregCategoryLabels[category] || category;
+      container.append(
+        el('div', {
+          className: category === 'off' ? 'status' : 'report-error',
+          textContent: strings.bldregCategoryLine(label, count),
+        }),
+      );
+    }
+  }
   if (report.landPrice && report.landPrice.enabled) {
     container.append(
       el('span', {
@@ -164,7 +178,11 @@ export function renderReport(container, report, options = {}) {
       ]),
     );
   }
-  if (report.bldreg && report.bldreg.keyError) {
+  if (
+    report.bldreg &&
+    report.bldreg.keyError &&
+    !(report.bldreg.categories && Object.values(report.bldreg.categories).some(Boolean))
+  ) {
     container.append(el('div', { className: 'report-error' }, [strings.bldregError]));
   }
   if (report.landPrice && report.landPrice.keyError) {
