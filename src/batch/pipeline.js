@@ -22,6 +22,8 @@ import { maskName, maskText, maskTitle } from '../ui/mask.js';
 
 const ENTRY_ZERO = { title: 0, gap: 0, eul: 0, lists: 0, summary1: 0, summary2: 0 };
 const STRIKE_ZERO = { total: 0, full: 0, partial: 0, none: 0 };
+// 시트가 0개일 때는 ZIP 대신 이 텍스트 리포트 하나만 내려준다.
+const REPORT_FILE_NAME = '처리결과_리포트.txt';
 
 const pad3 = (value) => String(value).padStart(3, '0');
 const compact = (text) => String(text == null ? '' : text).replace(/\s+/g, '');
@@ -288,6 +290,11 @@ function buildErrorReport(report) {
   return lines.join('\r\n');
 }
 
+/** 시트를 하나도 만들지 못했을 때 ZIP 대신 내려줄 단일 텍스트 리포트. */
+function buildReportText(report, names) {
+  return [buildResultCsv(report, names), buildErrorReport(report)].join('\r\n');
+}
+
 function failureReason(code) {
   return failureReasons[code] || failureReasons.E99;
 }
@@ -442,7 +449,8 @@ function assignmentChanges(baseSheets, assignments) {
  * @param {Function} [options.readPdf] 테스트용 PDF 어댑터 주입
  * @param {AbortSignal} [options.signal] 취소
  * @param {Function} [options.onProgress] ({done,total,no,file}) => void
- * @returns {Promise<{zipBlob:Blob|null, report:object, timingMs:number}>}
+ * @returns {Promise<{zipBlob:Blob|null, reportBlob:Blob|null, reportFileName:string,
+ *   report:object, timingMs:number}>}
  */
 export async function runBatch(files, options = {}) {
   const started = Date.now();
@@ -479,7 +487,13 @@ export async function runBatch(files, options = {}) {
   });
 
   if (!template.ok) {
-    return { zipBlob: null, report: empty(), timingMs: Date.now() - started };
+    return {
+      zipBlob: null,
+      reportBlob: null,
+      reportFileName: REPORT_FILE_NAME,
+      report: empty(),
+      timingMs: Date.now() - started,
+    };
   }
 
   const context = {
@@ -846,15 +860,23 @@ export async function runBatch(files, options = {}) {
   report.summary = summarize(report.fileList, report.sheets, report.failed);
 
   let zipBlob = null;
+  let reportBlob = null;
   if (!cancelled) {
-    const entries = { ...xlsxEntries };
-    entries['처리결과_리포트.csv'] = strToU8(buildResultCsv(report, names));
-    entries['오류_리포트.txt'] = strToU8(buildErrorReport(report));
-    const zipped = zipSync(entries, { level: 6 });
-    zipBlob = new Blob([zipped], { type: 'application/zip' });
+    if (report.sheets.length > 0) {
+      const entries = { ...xlsxEntries };
+      entries['처리결과_리포트.csv'] = strToU8(buildResultCsv(report, names));
+      entries['오류_리포트.txt'] = strToU8(buildErrorReport(report));
+      const zipped = zipSync(entries, { level: 6 });
+      zipBlob = new Blob([zipped], { type: 'application/zip' });
+    } else {
+      // 시트가 하나도 없으면 빈 ZIP 을 만들지 않고 리포트 텍스트만 따로 준다.
+      reportBlob = new Blob([buildReportText(report, names)], {
+        type: 'text/plain;charset=utf-8',
+      });
+    }
   }
 
-  return { zipBlob, report, timingMs: Date.now() - started };
+  return { zipBlob, reportBlob, reportFileName: REPORT_FILE_NAME, report, timingMs: Date.now() - started };
 }
 
 function defaultRunDate() {

@@ -59,12 +59,15 @@ export function downloadBlob(blob, filename) {
  * @param {object} [options]
  * @param {boolean} [options.masked=true]
  * @param {Blob|null} [options.zipBlob]
+ * @param {Blob|null} [options.reportBlob]
+ * @param {string} [options.reportFileName]
  * @param {Object<string,string>} [options.assignments]
  * @param {number} [options.timingMs]
  * @param {Function} [options.onMaskChange]
  * @param {Function} [options.onAssignmentsChange]
  * @param {Function} [options.onReanalyze]
  * @param {Function} [options.onDownloadZip]
+ * @param {Function} [options.onDownloadReport]
  * @param {Function} [options.onDownloadDiag]
  */
 export function renderReport(container, report, options = {}) {
@@ -115,6 +118,9 @@ export function renderReport(container, report, options = {}) {
   const summaryParts = [strings.batchDone(report.sheets.length, report.failed.length)];
   if (options.timingMs != null) summaryParts.push(`${(options.timingMs / 1000).toFixed(1)}초`);
   container.append(el('div', { className: 'status ok', textContent: summaryParts.join(' · ') }));
+  if (report.sheets.length === 0) {
+    container.append(el('div', { className: 'report-error', textContent: strings.reportNoSheets }));
+  }
 
   if (report.viewBadge) container.append(el('span', { className: 'badge accent', textContent: strings.reportViewBadge }));
   if (report.incomplete) container.append(el('span', { className: 'badge warn', textContent: strings.reportIncomplete }));
@@ -327,6 +333,11 @@ export function renderReport(container, report, options = {}) {
   if (options.zipBlob && options.onDownloadZip) {
     actions.append(
       el('button', { type: 'button', className: 'primary', textContent: strings.reportDownloadZip, onclick: options.onDownloadZip }),
+    );
+  }
+  if (options.reportBlob && options.onDownloadReport) {
+    actions.append(
+      el('button', { type: 'button', className: 'primary', textContent: strings.reportDownloadReport, onclick: options.onDownloadReport }),
     );
   }
   if (options.onDownloadDiag) {

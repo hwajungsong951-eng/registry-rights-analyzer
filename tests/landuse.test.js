@@ -12,6 +12,7 @@ import { runBatch } from '../src/batch/pipeline.js';
 import { writeWorkbook } from '../src/excel/writer.js';
 import { validateTemplate } from '../src/excel/mapping.js';
 import { MAX_PDF } from '../src/limits.js';
+import { pnuFromAddress } from '../src/api/bjd.js';
 import {
   LAND_USE_BASIS,
   buildLandUseUrl,
@@ -31,6 +32,44 @@ const RUN_DATE = '2026-12-05';
 const F01 = fs.readdirSync(pdfDir).find((name) => name.startsWith('F01'));
 const F02 = fs.readdirSync(pdfDir).find((name) => name.startsWith('F02'));
 const file = (name) => ({ name, data: new Uint8Array(fs.readFileSync(path.join(pdfDir, name))) });
+const F01_PAGE_MODEL = JSON.parse(
+  fs.readFileSync(
+    path.join(root, 'fixtures', 'pagemodel', fs.readdirSync(path.join(root, 'fixtures', 'pagemodel')).find((name) => name.startsWith('F01'))),
+    'utf8',
+  ),
+);
+
+/**
+ * F01 합성 PDF의 PageModel에서 소재지 단어만 실제 법정동 이름 + 가짜 지번으로 바꾼다.
+ * 좌표는 그대로 두어 열 경계 판정이 흔들리지 않게 한다.
+ */
+function pageModelWithAddress(address) {
+  const tokens = address.split(/\s+/);
+  const replace = new Map([
+    ['가상도', tokens[0]],
+    ['시험시', tokens[1]],
+    ['시험군', tokens[1]],
+    ['연습면', tokens[2]],
+    ['연습리', tokens[3]],
+    ['12', tokens.slice(4).join(' ')],
+  ]);
+  const model = structuredClone(F01_PAGE_MODEL);
+  for (const page of model.pages) {
+    // fixture 는 [text,x0,top,x1,bottom,size] 배열이다. 제품 PageModel 은 객체 단어를 쓰고
+    // 어댑터가 30pt 이상 워터마크를 뺀다(p1 테스트와 같은 규칙).
+    page.words = page.words
+      .filter((word) => word[5] < 30)
+      .map((word) => {
+        const text = replace.has(word[0]) ? replace.get(word[0]) : word[0];
+        return { text, x0: word[1], top: word[2], x1: word[3], bottom: word[4], size: word[5] };
+      });
+    // 선분·이미지도 fixture 는 배열, 제품 모델은 객체다.
+    page.vsegs = page.vsegs.map(([x, top, bottom]) => ({ x, top, bottom }));
+    page.hsegs = page.hsegs.map(([x0, x1, y, color, lineWidth]) => ({ x0, x1, y, color, lineWidth }));
+    page.images = page.images.map(([x0, top, x1, bottom]) => ({ x0, top, x1, bottom }));
+  }
+  return model;
+}
 
 async function loadWorkbook(buffer) {
   const wb = new ExcelJS.Workbook();
@@ -268,6 +307,154 @@ test('runBatch: 용도지역 조회 실패는 확인 필요로 쓰고 나머지 
   const xlsxName = Object.keys(zip).find((name) => name.endsWith('.xlsx'));
   const ws = (await loadWorkbook(Buffer.from(zip[xlsxName]))).getWorksheet('양식');
   assert.equal(ws.getCell('S7').value, '확인 필요');
+});
+
+test('정상 경로: 실제 법정동 + 가짜 지번 → PNU → 모의 공시지가·용도지역 → G/S열·요약표', async () => {
+  const cases = [
+    {
+      file: '청운동',
+      address: '서울특별시 종로구 청운동 123-4',
+      pnu: '1111010100101230004',
+      price: 1234567,
+      landUse: '제2종일반주거지역(포함)',
+    },
+    {
+      file: '아미리',
+      address: '경기도 이천시 부발읍 아미리 산 45-2',
+      pnu: '4150025330200450002',
+      price: 7654321,
+      landUse: '계획관리지역(포함)',
+    },
+  ];
+  for (const item of cases) {
+    const converted = pnuFromAddress(item.address);
+    assert.equal(converted.ok, true, `${item.address} PNU 생성`);
+    assert.equal(converted.pnu, item.pnu);
+    assert.match(converted.pnu, /^\d{19}$/);
+  }
+
+  const pricePnus = [];
+  const landUsePnus = [];
+  const result = await runBatch(
+    cases.map((item, index) => ({
+      name: `${item.file}.pdf`,
+      data: new Uint8Array([0x25, 0x50, 0x44, 0x46, index]),
+    })),
+    {
+      template: templateBuf,
+      mapping,
+      runDate: RUN_DATE,
+      readPdf: async (_bytes, meta) => {
+        const item = cases.find((candidate) => meta.name === `${candidate.file}.pdf`);
+        return pageModelWithAddress(item.address);
+      },
+      readRasterMasks: async () => null,
+      landPrice: {
+        mode: 'manual',
+        manualKey: 'KEY',
+        domain: 'localhost',
+        jsonpImpl: async (url) => {
+          const pnu = new URL(url).searchParams.get('pnu');
+          pricePnus.push(pnu);
+          const item = cases.find((candidate) => candidate.pnu === pnu);
+          return {
+            indvdLandPrices: {
+              resultCode: '0',
+              field: [{ pblntfPclnd: String(item.price), stdrYear: 2026 }],
+            },
+          };
+        },
+      },
+      landUse: {
+        mode: 'manual',
+        manualKey: 'KEY',
+        domain: 'localhost',
+        jsonpImpl: async (url) => {
+          const pnu = new URL(url).searchParams.get('pnu');
+          landUsePnus.push(pnu);
+          const item = cases.find((candidate) => candidate.pnu === pnu);
+          return {
+            landUses: {
+              resultCode: '0',
+              field: [
+                {
+                  pnu,
+                  prposAreaDstrcCodeNm: item.landUse.replace('(포함)', ''),
+                  cnflcAt: '1',
+                  cnflcAtNm: '포함',
+                },
+              ],
+            },
+          };
+        },
+      },
+    },
+  );
+
+  assert.equal(result.report.sheets.length, 1);
+  assert.equal(result.report.landPrice.matched, 2);
+  assert.equal(result.report.landUse.matched, 2);
+  assert.deepEqual(pricePnus.sort(), cases.map((item) => item.pnu).sort());
+  assert.deepEqual(landUsePnus.sort(), cases.map((item) => item.pnu).sort());
+  assert.equal(result.report.parcels.length, 2);
+
+  // 요약표 데이터(report.parcels)까지 값이 이어진다.
+  for (const item of cases) {
+    const parcel = result.report.parcels.find((row) => row.address === item.address);
+    assert.ok(parcel, `요약표에 ${item.address}`);
+    assert.equal(parcel.landPrice, item.price);
+    assert.equal(parcel.landPriceYear, 2026);
+    assert.equal(parcel.landUse, item.landUse);
+  }
+
+  const zip = unzipSync(new Uint8Array(await result.zipBlob.arrayBuffer()));
+  const xlsxName = Object.keys(zip).find((name) => name.endsWith('.xlsx'));
+  const ws = (await loadWorkbook(Buffer.from(zip[xlsxName]))).getWorksheet('양식');
+  assert.equal(ws.getCell('G5').value, '공시 지가 (2026)');
+  assert.equal(ws.getCell('S5').value, '용도지역');
+  const rowByAddress = new Map();
+  for (let row = 7; row <= 8; row += 1) rowByAddress.set(ws.getCell(`B${row}`).value, row);
+  for (const item of cases) {
+    const row = rowByAddress.get(item.address);
+    assert.ok(row, `엑셀 B열에 ${item.address}`);
+    assert.equal(ws.getCell(`G${row}`).value, item.price);
+    assert.equal(ws.getCell(`S${row}`).value, item.landUse);
+  }
+});
+
+test('근저당 5개(열 2개 삽입) 케이스에서 용도지역은 U열에 들어간다', async () => {
+  const group = structuredClone(stressGroups[0]);
+  group.mortgages = group.mortgages.slice(0, 5);
+  for (const row of [...(group.land || []), ...(group.building || [])]) {
+    row.marks = (row.marks || []).filter((mark) => mark < 5);
+  }
+  group.land[0].landUse = '계획관리지역(포함)';
+  const out = await writeWorkbook(templateBuf, group, mapping);
+  const ws = (await loadWorkbook(out)).getWorksheet('양식');
+  // 기본 3열 + 2열 삽입 → 비고 T, 용도지역 U.
+  assert.equal(ws.getCell('U5').value, '용도지역');
+  assert.ok(ws.model.merges.includes('U5:U6'));
+  assert.ok(ws.model.merges.includes('A2:U2'));
+  assert.equal(ws.getCell('U7').value, '계획관리지역(포함)');
+});
+
+test('모든 PDF가 실패해 시트가 0개면 ZIP 없이 리포트만 만든다', async () => {
+  const result = await runBatch(
+    [{ name: '깨진.pdf', data: new Uint8Array([1, 2, 3, 4]) }],
+    {
+      template: templateBuf,
+      mapping,
+      runDate: RUN_DATE,
+      createCanvas,
+    },
+  );
+  assert.equal(result.report.sheets.length, 0);
+  assert.equal(result.zipBlob, null);
+  assert.ok(result.reportBlob, '리포트 텍스트 Blob');
+  assert.equal(result.reportFileName, '처리결과_리포트.txt');
+  const text = await result.reportBlob.text();
+  assert.match(text, /PDF 1개 중 실패 1개/);
+  assert.match(text, /\[E99\]/);
 });
 
 test('PDF 80개 제한: 81개는 고정 문구로 거절, 80개는 처리한다', async () => {

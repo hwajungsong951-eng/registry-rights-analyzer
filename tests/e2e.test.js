@@ -127,7 +127,11 @@ test('e2e 오류 2: 비PDF는 E99로 보고하고 죽지 않는다', async () =>
   });
   assert.equal(result.report.files['비PDF'].grade, 'FAILED');
   assert.deepEqual(result.report.files['비PDF'].codes, ['E99']);
-  assert.ok(result.zipBlob, '오류 리포트 ZIP은 만든다.');
+  assert.equal(result.report.sheets.length, 0);
+  assert.equal(result.zipBlob, null, '시트가 0개면 ZIP 을 만들지 않는다.');
+  assert.ok(result.reportBlob, '대신 리포트 텍스트를 만든다.');
+  const reportText = strFromU8(new Uint8Array(await result.reportBlob.arrayBuffer()));
+  assert.match(reportText, /실패 1개/);
 });
 
 test('e2e 오류 3: 중복 업로드는 W27로 보고하고 1번만 처리', async () => {

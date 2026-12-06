@@ -81,6 +81,8 @@ export function initApp(doc = document) {
     files: [],
     report: null,
     zipBlob: null,
+    reportBlob: null,
+    reportFileName: '처리결과_리포트.txt',
     timingMs: null,
     assignments: {},
     masked: true,
@@ -141,6 +143,8 @@ export function initApp(doc = document) {
     renderReport(reportOutput, state.report, {
       masked: state.masked,
       zipBlob: state.zipBlob,
+      reportBlob: state.reportBlob,
+      reportFileName: state.reportFileName,
       assignments: state.assignments,
       timingMs: state.timingMs,
       onMaskChange: (masked) => {
@@ -154,6 +158,7 @@ export function initApp(doc = document) {
       },
       onReanalyze: () => startBatch(),
       onDownloadZip: () => downloadBlob(state.zipBlob, '권리분석_결과.zip'),
+      onDownloadReport: () => downloadBlob(state.reportBlob, state.reportFileName),
       onDownloadDiag: () =>
         downloadBlob(
           new Blob([JSON.stringify(state.report && state.report.diagnostics, null, 2)], {
@@ -215,6 +220,7 @@ export function initApp(doc = document) {
         : { mode: 'off' };
     state.controller = new AbortController();
     state.zipBlob = null;
+    state.reportBlob = null;
     setRunning(true);
     if (batchStatus) batchStatus.textContent = strings.batchProgress(0, state.files.length);
     try {
@@ -235,16 +241,21 @@ export function initApp(doc = document) {
       });
       state.report = result.report;
       state.zipBlob = result.zipBlob;
+      state.reportBlob = result.reportBlob || null;
+      if (result.reportFileName) state.reportFileName = result.reportFileName;
       state.timingMs = result.timingMs;
       if (batchStatus) {
         batchStatus.textContent = result.report.cancelled
           ? strings.batchCancelled
-          : strings.batchDone(result.report.sheets.length, result.report.failed.length);
+          : result.report.sheets.length === 0 && !(result.report.template && result.report.template.error)
+            ? strings.reportNoSheets
+            : strings.batchDone(result.report.sheets.length, result.report.failed.length);
       }
       render();
     } catch (error) {
       state.report = null;
       state.zipBlob = null;
+      state.reportBlob = null;
       if (batchStatus) showError(batchStatus, error);
     } finally {
       state.controller = null;

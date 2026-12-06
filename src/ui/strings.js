@@ -97,6 +97,8 @@ export const strings = {
   reportManualHint: '시트를 바꾼 뒤 다시 분석하면 그룹이 다시 계산됩니다.',
   reportReanalyze: '다시 분석',
   reportNoZip: '산출할 시트가 없습니다.',
+  reportNoSheets: '작성된 시트가 없습니다. 리포트를 확인하세요.',
+  reportDownloadReport: '리포트만 내려받기',
   reportTemplateErrorTitle: '양식 오류 (E07)',
   templateStructureMismatch: TEMPLATE_STRUCTURE_MESSAGE,
   templateInputFormula: '양식의 입력 칸에 수식이 있어 시작할 수 없습니다.',
